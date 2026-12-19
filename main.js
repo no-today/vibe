@@ -91,6 +91,8 @@ function meteor(x, y, a) { meteors.set([x, y, now() - t0, a], metI * 4); metI = 
 const coarse = matchMedia('(pointer: coarse)').matches;
 const rainy = !reduced && !coarse;   // 手机上先不下雨
 let trainAt = Number.isFinite(param) ? 1 : 2 + Math.random() * 6;   // 这趟列车从画面外出发的时刻
+const HAND = 22, STEP = 8;                    // 画面追赶 goal 的快慢：手上拖的要贴手；滚轮和按键一格跳得远，放慢才连得成一片
+let chase = HAND;
 let lean = 3;                                // 镜头跟随的快慢
 const mouse = { x: 0, y: 0, sx: 0 };
 const now = () => performance.now() / 1000;
@@ -123,7 +125,7 @@ function ripple(cx, cy, power) {
 
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button) return;
-  canvas.setPointerCapture(e.pointerId); vel = 0; goal = hour;
+  canvas.setPointerCapture(e.pointerId); vel = 0; goal = hour; chase = HAND;
   intro = null;
   drag = { id: e.pointerId, x: e.clientX, t: e.timeStamp, from: e.clientX };
   root.classList.add('dragging'); ripple(e.clientX, e.clientY, 1.6);
@@ -148,20 +150,24 @@ const release = (e) => {
 };
 canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('wheel', (e) => {
-  e.preventDefault(); touched(); vel = 0;
-  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? -e.deltaX : e.deltaY;
+  if (e.ctrlKey) return;   // Ctrl+滚轮、触控板捏合是缩放网页，留给浏览器
+  e.preventDefault(); touched(); vel = 0; chase = STEP;
+  // 按住 Shift 时浏览器把竖滚换成横滚，方向仍按竖滚算
+  const d = e.shiftKey ? e.deltaX + e.deltaY : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? -e.deltaX : e.deltaY;
   goal += clamp(d * (e.deltaMode ? 30 : 1), -160, 160) * .0035;
 }, { passive: false });
 
 if (coarse) $('#hint').textContent = '左右滑动天空';
 const clock = $('#clock'), range = $('#hour'), theme = $('meta[name=theme-color]'); let shown = -1, themed = -1;
 range.addEventListener('input', () => {
-  touched(); vel = 0;
+  touched(); vel = 0; chase = HAND;
   goal = Math.floor(hour / 24) * 24 + range.value / 60;
 });
-range.addEventListener('keydown', (e) => {
+// 方向键不必先选中滑杆；带修饰键的（如 Alt+← 后退）留给浏览器
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   const step = { ArrowLeft: -.25, ArrowDown: -.25, ArrowRight: .25, ArrowUp: .25, PageUp: 1, PageDown: -1 }[e.key];
-  if (step) { e.preventDefault(); touched(); vel = 0; goal += step; }   // 键盘可以跨过午夜
+  if (step) { e.preventDefault(); touched(); vel = 0; chase = STEP; goal += step; }   // 键盘可以跨过午夜
 });
 function showTime(h) {
   const m = Math.floor(h * 60) % 1440; if (m === shown) return; shown = m;
@@ -286,7 +292,7 @@ async function start() {
     } else {
       if (live && !drag) goal = hour + toNow();
       else if (!drag) { goal += (vel + FLOW * pace(hour)) * dt; vel *= Math.exp(-dt * 2.1); }
-      hour += (goal - hour) * (1 - Math.exp(-dt * 22));   // 临界阻尼跟手
+      hour += (goal - hour) * (1 - Math.exp(-dt * chase));   // 临界阻尼跟手
     }
     rate = Math.max(Math.abs(hour - prev) / Math.max(dt, .001), rate * .9);
     // 没人碰的时候镜头自己极缓地左右飘一点，近处的杆和远处的山错开，画面就有了纵深
