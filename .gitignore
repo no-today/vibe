@@ -1,0 +1,5 @@
+.DS_Store
+.wrangler
+# 配乐文件各自准备，仓库只留空曲目表
+music/*
+!music/list.js

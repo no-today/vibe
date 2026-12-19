@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>あの夏の空 | no today</title>
+<meta name="description" content="不是今天，是那个夏天的天空。拖动它，拨动时间。notoday 的个人站点。">
+<link rel="canonical" href="https://vibe.notoday.dev/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://vibe.notoday.dev/">
+<meta property="og:title" content="あの夏の空 | no today">
+<meta property="og:site_name" content="notoday">
+<meta property="og:description" content="不是今天，是那个夏天的天空。拖动它，拨动时间。">
+<meta property="og:image" content="https://vibe.notoday.dev/card.jpg?v=5">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="夜晚的浅海，亮着灯的列车驶过水面，银河从云后升起，彗星划过星空">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@no_today_">
+<meta name="theme-color" content="#1a1f66">
+<!-- 添加到主屏幕后全屏打开，天空一直铺到状态栏后面 -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css?v=dev">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<h1><span lang="ja">あの夏の空</span>，notoday 的个人站点</h1>
+
+<div class="time">
+  <button id="now" type="button" title="转到此刻" aria-label="转到此刻"><output id="clock" for="hour" aria-live="off">18:27</output></button>
+  <input id="hour" type="range" min="0" max="1439" step="1" value="1107" aria-label="一天中的时间">
+  <span id="hint" aria-hidden="true">拖动天空</span>
+</div>
+
+<nav aria-label="声音与社交账号">
+  <span class="fill" aria-hidden="true"></span>
+  <button id="track" type="button" hidden></button>
+  <a href="https://github.com/no-today/vibe" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
+  <a href="https://x.com/no_today_" target="_blank" rel="me noopener" aria-label="X"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+  <button id="sound" type="button" aria-label="声音" aria-pressed="false"><i></i><i></i><i></i><i></i></button>
+</nav>
+
+<script src="shaders/common.js?v=dev"></script>
+<script src="shaders/clouds.js?v=dev"></script>
+<script src="shaders/sky.js?v=dev"></script>
+<script src="shaders/mesh.js?v=dev"></script>
+<script src="shaders/water.js?v=dev"></script>
+<script src="shaders/film.js?v=dev"></script>
+<script src="scene/math.js?v=dev"></script>
+<script src="scene/palette.js?v=dev"></script>
+<script src="scene/clouds.js?v=dev"></script>
+<script src="scene/models.js?v=dev"></script>
+<script src="scene/actors.js?v=dev"></script>
+<script src="gpu.js?v=dev"></script>
+<script src="music/list.js?v=dev"></script>
+<script src="audio.js?v=dev"></script>
+<script src="main.js?v=dev"></script>
+<script>if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js').catch(() => {});</script>
+</body>
+</html>

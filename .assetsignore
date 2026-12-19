@@ -1,0 +1,28 @@
+# 白名单：只有这里放行的文件会上传到线上
+/*
+!/index.html
+!/style.css
+!/main.js
+!/gpu.js
+!/scene
+!/shaders
+!/audio.js
+!/card.jpg
+!/icon.png
+!/icon-192.png
+!/icon-512.png
+!/manifest.webmanifest
+!/sw.js
+!/favicon.png
+!/music
+.DS_Store
+# music 里只传成品和曲目表，原始文件、误放的东西都不上线
+/music/*
+!/music/*.m4a
+!/music/list.js
+!/music/list.local.js
+# 这两个目录只传代码，说明文档不上线
+/scene/*
+!/scene/*.js
+/shaders/*
+!/shaders/*.js

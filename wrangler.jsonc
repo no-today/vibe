@@ -1,0 +1,10 @@
+{
+  // 静态站点；只有首页和 /music/* 会经过 worker/。部署：npx wrangler deploy
+  "name": "vibe",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/", "/index.html", "/music/*"] },
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "notoday" }],   // 配乐在 vibe/music/ 下，worker/ 读取
+  "version_metadata": { "binding": "VERSION" },   // 每次部署都会变的版本号，worker/ 用它替换首页里的 ?v=dev
+  "routes": [{ "pattern": "vibe.notoday.dev", "custom_domain": true }]
+}

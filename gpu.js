@@ -1,0 +1,105 @@
+// WebGL2 的薄封装：编译程序、设参数、离屏缓冲、整屏绘制、3D 烘焙、模型上传。不认识天空里的任何东西，只给 main.js 用。
+const Gpu = (gl, canvas) => {
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+    p.shaders = (p.shaders || []).concat(s);
+  }
+  gl.linkProgram(p);
+  return p;
+}
+function finish(p) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+    throw new Error(p.shaders.map((s) => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(p));
+  p.u = {};
+  let unit = 0;
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+    const { name, type } = gl.getActiveUniform(p, i), key = name.replace('[0]', ''), loc = gl.getUniformLocation(p, name);
+    const tex = type === gl.SAMPLER_2D ? gl.TEXTURE_2D : type === gl.SAMPLER_3D ? gl.TEXTURE_3D : 0;
+    if (tex) {
+      const k = unit++;
+      p.u[key] = (v) => { gl.uniform1i(loc, k); gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(tex, v); };
+    } else p.u[key] = {
+      [gl.FLOAT]: (v) => gl.uniform1f(loc, v), [gl.INT]: (v) => gl.uniform1i(loc, v),
+      [gl.FLOAT_VEC2]: (v) => gl.uniform2fv(loc, v), [gl.FLOAT_VEC3]: (v) => gl.uniform3fv(loc, v), [gl.FLOAT_VEC4]: (v) => gl.uniform4fv(loc, v),
+    }[type];
+  }
+}
+function use(p, ...sets) {
+  gl.useProgram(p);
+  for (const s of sets) for (const k in s) if (p.u[k]) p.u[k](s[k]);
+}
+function texParams(target, filter, wrap) {
+  gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) if (w !== gl.TEXTURE_WRAP_R || target === gl.TEXTURE_3D) gl.texParameteri(target, w, wrap);
+}
+function target(w, h) {
+  const tex = gl.createTexture(), fb = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h); texParams(gl.TEXTURE_2D, gl.LINEAR, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { tex, fb, w, h, free() { gl.deleteTexture(tex); gl.deleteFramebuffer(fb); } };
+}
+const emptyVao = gl.createVertexArray();
+// 整屏画一遍。会盖掉全部旧内容，先声明作废，显卡就不必把它搬进来
+function pass(p, to, ...sets) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.fb : null);
+  if (to) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
+  fill(p, to, sets);
+}
+// 整屏叠加到 to 已有的内容上
+function add(p, to, ...sets) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); fill(p, to, sets); gl.disable(gl.BLEND);
+}
+function fill(p, to, sets) {
+  gl.viewport(0, 0, to ? to.w : canvas.width, to ? to.h : canvas.height);
+  use(p, ...sets); gl.bindVertexArray(emptyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function bake3D(p, [w, h, d], fmt, wrap, set) {
+  const tex = gl.createTexture(), fb = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_3D, tex); gl.texStorage3D(gl.TEXTURE_3D, 1, fmt, w, h, d); texParams(gl.TEXTURE_3D, gl.LINEAR, wrap);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.bindVertexArray(emptyVao); use(p, set);
+  for (let z = 0; z < d; z++) {
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, z);
+    p.u.uZ((z + .5) / d); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  gl.deleteFramebuffer(fb);
+  return tex;
+}
+function upload({ data, index }) {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
+  [[0, 3, 0], [1, 3, 12], [2, 1, 24]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 28, o); });
+  return { vao, count: index.length };
+}
+
+/* ---------- 各级缓冲 ---------- */
+const maxSamples = Math.min(4, (gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || [0])[0] || 0);
+const MIRROR = .36;                             // 倒影只出现在地平线以下，缓冲只留这么高
+// cs 云的比例，mk 水中倒影的比例，ns 多重采样数
+function buffers(w, h, cs, mk, ns) {
+  const bk = Math.min(1, Math.sqrt(2.9e6 * h / w) / h);       // 泛光按参考分辨率算就够
+  const T = (k) => target(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)));
+  const R = { w, h, sky: T(1), scene: T(1), mesh: T(1), mirror: target(Math.max(2, Math.round(w * mk)), Math.max(2, Math.ceil(h * mk * MIRROR))), c0: T(cs), c1: T(cs), rays: T(.25), mips: [.25, .125, .0625, .03125, .015625].map((k) => T(k * bk)), fresh: true };
+  R.ups = R.mips.slice(0, -1).map((m) => target(m.w, m.h));
+  R.rb = []; R.ms = [R.mesh, R.mirror].map((to) => {            // 各配一块同尺寸的多重采样缓冲，整块解析最省带宽
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    for (const [f, at] of [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
+      const b = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, ns, f, to.w, to.h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, b); R.rb.push(b);
+    }
+    return fb;
+  });
+  R.free = () => {
+    [R.sky, R.scene, R.mesh, R.mirror, R.c0, R.c1, R.rays, ...R.mips, ...R.ups].forEach((t) => t.free());
+    R.ms.forEach((f) => gl.deleteFramebuffer(f)); R.rb.forEach((b) => gl.deleteRenderbuffer(b));
+  };
+  return R;
+}
+
+return { program, finish, use, target, pass, add, bake3D, upload, maxSamples, MIRROR, buffers, emptyVao };
+};
