@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "あの夏の空",
-  "short_name": "あの夏の空",
+  "name": "晚風收音機",
+  "short_name": "晚風收音機",
   "description": "不是今天，是那个夏天的天空。",
-  "lang": "ja",
+  "lang": "zh",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
