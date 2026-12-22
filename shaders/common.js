@@ -41,7 +41,14 @@ float fbm(vec2 p){
 }
 `;
 
-return { HEAD, VIEW, HASH2, NOISE2 };
+// 白天云投在地面上的影子，p 是水平位置（米）。水面和模型用同一片，影子才会连着扫过去
+const SHADE = `
+float cloudShade(vec2 p, float flow){
+  return smoothstep(.42,.64,vn(vec2(p.x*.030-flow*.030,p.y*.045+3.))*.75+vn(vec2(p.x*.09-flow*.07,p.y*.13))*.25);
+}
+`;
+
+return { HEAD, VIEW, HASH2, NOISE2, SHADE };
 })();
 
 const SHADERS = (() => {

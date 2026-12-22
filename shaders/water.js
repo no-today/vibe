@@ -1,8 +1,8 @@
 // 水面与合成：把天空、模型和它们的倒影拼成一幅画，再加涟漪、碎光和雨。
 (() => {
-const { HEAD, VIEW, NOISE2 } = GLSL;
+const { HEAD, VIEW, NOISE2, SHADE } = GLSL;
 
-const scene = HEAD + VIEW + NOISE2 + `
+const scene = HEAD + VIEW + NOISE2 + SHADE + `
 in vec2 vUv; out vec4 o;
 uniform sampler2D uSky,uMesh,uMirror;
 uniform vec3 uCam,uS,uL,uSunCol,uLCol,uC0,uC1,uC2,uC3; uniform float uTime,uSunVis,uRefMax,uStars,uHour,uDusk,uNoon,uFlow,uMirrorH; uniform vec2 uGirl; uniform vec3 uRain;
@@ -174,7 +174,7 @@ void main(){
     col += (uC0*.55+.25)*(dr.z*.26+dr.w*1.2);
     // 云影贴着水面慢慢扫过：影里颜色沉下去，影外才有日光的碎闪
     if (uNoon > .002){
-      float cs = uNoon*smoothstep(.42,.64,vn(vec2(p.x*.030-uFlow*.030,p.y*.045+3.))*.75+vn(vec2(p.x*.09-uFlow*.07,p.y*.13))*.25);
+      float cs = uNoon*cloudShade(p,uFlow);
       col *= 1.-cs*vec3(.30,.24,.15);
       float spot = smoothstep(.44,.70,vn(p*vec2(.20,.13)+vec2(uTime*.05,-uTime*.03))*.72+vn(p*vec2(.62,.40)-vec2(uTime*.04,0.))*.28);   // 碎光成片地聚散
       float gl = glints(p, pl, px, vec2((pl.x-.06)*.30,.06)+n*3.);

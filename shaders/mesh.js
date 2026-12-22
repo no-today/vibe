@@ -1,6 +1,6 @@
 // 模型的顶点动画与材质：电杆、列车、人物、鸟。形状来自 scene/models.js，按顶点上的材质编号 (aM) 分辨部位。
 (() => {
-const { HEAD, HASH2 } = GLSL;
+const { HEAD, NOISE2, SHADE } = GLSL;
 
 const meshV = HEAD + `
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in float aM;
@@ -85,9 +85,9 @@ void main(){
   }
 }`;
 
-const meshF = HEAD + HASH2 + `
+const meshF = HEAD + NOISE2 + SHADE + `
 in vec3 vP,vN,vL; flat in float vM; out vec4 o;
-uniform vec3 uCam,uL,uLCol,uAmbHi,uAmbLo,uFog,uC2; uniform float uLamp,uFlip,uTrainX,uDusk; uniform sampler2D uSign;
+uniform vec3 uCam,uL,uLCol,uAmbHi,uAmbLo,uFog,uC2; uniform float uLamp,uFlip,uTrainX,uDusk,uNoon,uFlow; uniform sampler2D uSign;
 float nz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 bool is(float m){ return abs(vM-m) < .04; }
@@ -287,6 +287,7 @@ void main(){
     c += (alb+.03)*uLamp*(vec3(5.2,4.1,2.6)*smoothstep(-.3,2.2,a)*exp(-max(a,0.)*.17)+vec3(.9,.05,.03)*smoothstep(-.2,.6,b)*exp(-max(b,0.)*.7))*exp(-z*z*.22);
   }
   if (vM > 4.9 && vM < 5.3) c *= 1.-.60*smoothstep(-.6,1.,vP.x-uTrainX)*smoothstep(41.2,39.6,vP.x-uTrainX)*smoothstep(2.3,1.2,abs(vP.z-45.4));   // 车底下的路基是暗的
+  if (uNoon > .002 && vM < 7.5) c *= 1.-uNoon*cloudShade(vP.xz,uFlow)*vec3(.40,.33,.20);   // 云影扫过水面时，水上的东西一起暗下去
   if (vM > 9.) c = mix(c, mix(uAmbLo*.35, uLCol*.12, .25), .8);
   float f = 1.-exp(-max(vP.z-14.,0.)*(vM > 1.7 && vM < 4.5 ? .0030 : .0042));
   if (her) c += vec3(.10,.15,.26)*uLamp*alb*(.35+1.3*rim)*smoothstep(.5,.05,max(uLCol.r,uLCol.g));   // 夜里留一圈星光，不至于没入列车
