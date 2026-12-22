@@ -116,7 +116,7 @@ void main(){
     o = vec4(vec3(1.5,1.18,.76)*b*uLamp,0.); return;
   }
   vec3 n = normalize(vN), v = normalize(uCam*vec3(1.,uFlip,1.)-vP);
-  float gw = length(fwidth(vP))*.6, gloss = 0., pane = 0.;
+  float gw = length(fwidth(vP))*.6, gloss = 0., pane = 0., seen = 0., occ = 1.;   // seen：逆光时车窗里透得过光的地方；occ：檐下、车底吃不到光
   vec3 alb = vec3(.20,.20,.235), glow = vec3(0); float em = 0.;
   if (vM > 9.) alb = vec3(.035);
   else if (vM > 8.55){                                  // 小鸟：背褐腹浅，翅膀的法线由屏幕导数取
@@ -137,7 +137,7 @@ void main(){
   else if (is(5.2)){ alb = vec3(.36,.27,.23); gloss = .6; } // 钢轨
   else if (is(2.)){                                        // 车体，参照国铁 KiHa 40
     float y = vL.y, cx = mod(vL.x,20.6);
-    alb = mix(RED,CREAM,smoothstep(-gw,gw,y-2.02)*smoothstep(gw,-gw,y-3.30)); gloss = .16;
+    alb = mix(RED,CREAM,smoothstep(-gw,gw,y-2.02)*smoothstep(gw,-gw,y-3.30)); gloss = .22;
     float seam = 0., frame = 0., glass = 0.;
     if (abs(n.z) > .5){
       for (int k = 0; k < 2; k++){                         // 两扇客门，带竖窗
@@ -175,7 +175,11 @@ void main(){
     if (abs(n.z) > .5) alb *= mix(.88,1.05,smoothstep(1.3,3.1,y));   // 侧墙上亮下暗：上半截映着天，下半截吃不到光
     vec3 inside = cabin(cx,y,v);
     if (abs(n.x) > .5 && vL.x > 19. && vL.x < 21.5){ alb *= .22; glow *= 0.; gloss = 0.; glass = 0.; }   // 两车之间照不到光
-    pane = glass;
+    pane = glass; seen = smoothstep(.35,1.3,inside.r);
+    if (abs(n.z) > .5){                                    // 侧墙不是一块平板：下摆往里收，上沿往车顶弯，雨檐在下面压一道影
+      occ = 1.-.40*smoothstep(2.98,3.19,y)*step(y,3.20)*(1.-.5*glass);
+      n = normalize(n+vec3(0.,.50*smoothstep(2.75,3.20,y)-.22*smoothstep(1.70,1.10,y),0.)*(1.-glass));
+    }
     glow += inside*glass*uLamp; alb = mix(alb,inside*.10+.04,glass*.5*(1.-uLamp));
   }
   else if (is(2.5)){ alb = vec3(.30,.31,.33)*(.85+.25*nz(vL.xz*vec2(1.5,6.))); alb *= 1.-.3*smoothstep(.03,0.,abs(fract(vL.x/2.5)-.5)*2.5-.0); gloss = .2;
@@ -238,6 +242,8 @@ void main(){
   vec3 amb = mix(uAmbLo,uAmbHi,n.y*.5+.5)*.95;
   if (is(2.)) amb = mix(amb, dot(amb,vec3(.33))*vec3(1.14,1.07,.96), .62*(1.-uLamp));   // 白天的环境光太蓝，会把奶油色和朱红洗灰
   if (vM > .9 && vM < 1.7){ amb *= mix(vec3(1), vec3(.28,.30,.42), uDusk); alb *= 1.-.35*uDusk; }   // 黄昏的电杆压成近剪影，反衬天光
+  float back = clamp(uL.z*1.6,0.,1.)*(1.-uLamp);           // 太阳在车后：侧面照不到直射光，靠地平线和水面映上来的暖光显色
+  if (is(2.)) amb = (amb+uFog*.44*back*(1.-.4*n.y))*occ;
   bool hard = vM > .9 && vM < 4.5;                         // 电杆和列车：明暗交界收紧，暗面偏冷，受光边缘一道亮线
   if (hard){
     float day = (1.-uLamp)*(1.-uDusk);
@@ -268,6 +274,7 @@ void main(){
   if (pane > 0.){                                          // 白天的车窗映着天：上浅下深，云影固定在天上，车一动就从一扇扇窗上滑过去
     float y = vL.y, k = nz(vec2(vP.x*.30+y*.22,y*.55+2.)), w = smoothstep(.46,.66,k+.10*nz(vec2(vP.x*1.1,y*2.2)));
     vec3 g = mix(uC2*.22, mix(uC2,uFog,.35)*.50, smoothstep(1.95,3.15,y)); g = mix(g, uFog*.80, w*.50);
+    g = mix(g, uFog*.85, back*.60*seen);                   // 逆光时隔着车厢看得见对面窗外的天
     c = mix(c, g, pane*.78*(1.-uLamp));
   }
   c += uLCol*gloss*pow(max(dot(r,uL),0.),60.)*1.6;
@@ -279,6 +286,7 @@ void main(){
     float a = vP.x-uTrainX-40.7, b = uTrainX-vP.x, z = vP.z-45.4;
     c += (alb+.03)*uLamp*(vec3(5.2,4.1,2.6)*smoothstep(-.3,2.2,a)*exp(-max(a,0.)*.17)+vec3(.9,.05,.03)*smoothstep(-.2,.6,b)*exp(-max(b,0.)*.7))*exp(-z*z*.22);
   }
+  if (vM > 4.9 && vM < 5.3) c *= 1.-.60*smoothstep(-.6,1.,vP.x-uTrainX)*smoothstep(41.2,39.6,vP.x-uTrainX)*smoothstep(2.3,1.2,abs(vP.z-45.4));   // 车底下的路基是暗的
   if (vM > 9.) c = mix(c, mix(uAmbLo*.35, uLCol*.12, .25), .8);
   float f = 1.-exp(-max(vP.z-14.,0.)*(vM > 1.7 && vM < 4.5 ? .0030 : .0042));
   if (her) c += vec3(.10,.15,.26)*uLamp*alb*(.35+1.3*rim)*smoothstep(.5,.05,max(uLCol.r,uLCol.g));   // 夜里留一圈星光，不至于没入列车
