@@ -30,12 +30,13 @@ float glints(vec2 p, vec2 pl, float px, vec2 slope){
     q.x += h21(vec2(id.y,k+3.))*9.; id.x = floor(q.x);          // 逐行错开，免得看出竖列
     float a = h21(id+k*17.3), b = h21(id.yx+k*5.1+31.7);
     vec2 cell = vec2(-pl.y/(1.7*(2.6+k*1.5)), -pl.y/rows);      // 一格在像平面上的大小
-    vec2 hw = max(cell*vec2(.17+.12*b,.085), vec2(1.6,.75)*px); // 不小于一个像素，否则远处会爬
+    float r = fract(a*31.7+b*13.1), big = r*r*r*r;              // 白天多数细碎，偶尔一片又长又亮；日落的光路要整齐些
+    vec2 hw = max(cell*mix(vec2(.08+.22*big+.05*b,.055+.10*big), vec2(.17+.12*b,.085), uDusk), vec2(1.6,.75)*px); // 不小于一个像素，否则远处会爬
     vec2 d = (fract(q)-vec2(.3+.4*b,.3+.4*a))*cell/hw;
     float blink = .5+.5*sin(uTime*(1.1+2.6*b)+a*40.);
     float on = smoothstep(1.-want*.62, 1.12-want*.62, fract(a*7.7+b*3.1)*.72+blink*.28);
     float far = smoothstep(1.,3.5,cell.y/px);                   // 格子小于像素后化成均匀的亮
-    sum += mix(want*mix(.16,.30,uDusk), smoothstep(1.,.25,dot(d,d))*on, far);
+    sum += mix(want*mix(.16,.30,uDusk), smoothstep(1.,.25,dot(d,d))*on*mix(.85+1.6*big,1.,uDusk), far);
   }
   return sum;
 }
@@ -156,10 +157,10 @@ void main(){
     vec2 bp = p+n*6.;
     float bed = near <= 0. ? 0. : (vn(bp*vec2(.5,.9)+3.)*.6+vn(vec2(bp.x*1.3+bp.y*.5,bp.y*5.+vn(bp*.8)*4.))*.4-.5)*near;
     col = sk*fr*(1.-paw*(.05-fine*.10))+mix(uC3,uC2,.35)*.17*(1.-fr)*2.*(1.+bed*2.);
-    // 太阳穿过浅水，在沙底织出晃动的光网（写法源自 Shadertoy 上的 Tileable Water Caustic，Dave_Hoskins / Joltz0r）；只在太阳高的白天、脚下这几米看得见
-    float net = smoothstep(.10,.34,uS.y)*smoothstep(13.,3.5,t)*(1.-mi.a);
+    // 太阳穿过浅水，在沙底织出晃动的光网（写法源自 Shadertoy 上的 Tileable Water Caustic，Dave_Hoskins / Joltz0r）；只在日头高的时候、脚下这几米看得见，太阳一斜就退掉
+    float net = uNoon*smoothstep(12.,4.,t)*(1.-mi.a);
     if (net > .002){
-      vec2 q = bp*2.6, i = q; float k = 1.;              // 几层正弦互相推着走，亮线自然连成网
+      vec2 q = bp*vec2(5.2,4.2), i = q; float k = 1.;              // 几层正弦互相推着走，亮线自然连成网
       for (int j = 0; j < 4; j++){
         float tm = uTime*.55*(1.-3.5/float(j+1))+23.;
         i = q+vec2(cos(tm-i.x)+sin(tm+i.y), sin(tm-i.y)+cos(tm+i.x));
@@ -175,9 +176,9 @@ void main(){
     if (uNoon > .002){
       float cs = uNoon*smoothstep(.42,.64,vn(vec2(p.x*.030-uFlow*.030,p.y*.045+3.))*.75+vn(vec2(p.x*.09-uFlow*.07,p.y*.13))*.25);
       col *= 1.-cs*vec3(.30,.24,.15);
-      float spot = smoothstep(.46,.80,vn(p*vec2(.20,.13)+vec2(uTime*.05,-uTime*.03)));
+      float spot = smoothstep(.44,.70,vn(p*vec2(.20,.13)+vec2(uTime*.05,-uTime*.03))*.72+vn(p*vec2(.62,.40)-vec2(uTime*.04,0.))*.28);   // 碎光成片地聚散
       float gl = glints(p, pl, px, vec2((pl.x-.06)*.30,.06)+n*3.);
-      col += vec3(1.,.97,.90)*gl*uNoon*(1.-cs)*(.10+.90*spot)*(1.-mi.a)*2.6*(1.+1.2*uRain.y);
+      col += vec3(1.,.97,.90)*gl*uNoon*(1.-cs)*(.03+1.10*spot)*(1.-mi.a)*2.6*(1.+1.2*uRain.y);
     }
     col += (sk*.3+uC0*.30)*rim;
     // 太阳在水上碎开的光路
