@@ -148,7 +148,8 @@ void main(){
         float y = rd.y*dist;
         float fog = (1.-exp(-dist*.028)) * exp(-y*.36) ;
         L = mix(L, uFog*al, clamp(fog*(1.25-.35*uDusk),0.,.93));
-        res = vec4(L, al);
+        // 最远那排矮云的底化进地平线的霾里，否则从主角云塔底下的缝里看过去，只剩一道竖直的断边
+        res = vec4(L, al)*mix(1., smoothstep(.040,.085,pl.y), smoothstep(23.5,26.5,dist));
       }
     }
   }
