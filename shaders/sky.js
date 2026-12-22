@@ -211,14 +211,14 @@ void main(){
     float ang = degrees(acos(clamp(dot(rd,normalize(vec3(-.095,-.20,1.))),-1.,1.))), side = uRain.z < 0. ? -1. : 1.;
     // 从下过雨的那一脚长出来，越过天顶落到另一边；脚下最浓，顶上最淡，中间被水汽断续冲淡
     float u = atan(pl.y+.16, (pl.x+.095)*side)/3.14159, grow = smoothstep(u-.02, u+.30, uRain.y*1.3);
-    float air = grow*mix(.92, .60, smoothstep(.02,.46,pl.y))*mix(1., .66, smoothstep(.15,.9,u))*(.60+.55*vn(vec2(az*2.6,pl.y*3.6)+uFlow*.012));
+    float air = grow*mix(.92, .42, smoothstep(.02,.46,pl.y))*mix(1., .66, smoothstep(.15,.9,u))*(.60+.55*vn(vec2(az*2.6,pl.y*3.6)+uFlow*.012));
     air *= (1.-.62*cl.a)*smoothstep(-.012,.02,pl.y);       // 大半藏到云后，虹才在景里而不是贴在镜头上
-    vec3 b = spectrum((ang-36.9)/4.5)+spectrum((51.6-ang)/4.4)*.16*smoothstep(.75,.1,pl.y);
-    float in_ = 37.2-ang; if (in_ > 0. && in_ < 2.4) b += vec3(.30,.34,.42)*(.5+.5*cos(in_*6.3+2.4))*exp(-in_*1.5)*.55;   // 内缘几道若有若无的附属虹
+    vec3 b = spectrum((ang-37.6)/3.1)+spectrum((51.2-ang)/3.4)*.13*smoothstep(.75,.1,pl.y);
+    float in_ = 37.9-ang; if (in_ > 0. && in_ < 2.4) b += vec3(.30,.34,.42)*(.5+.5*cos(in_*6.3+2.4))*exp(-in_*1.5)*.35;   // 内缘几道若有若无的附属虹
     float on = max(b.r,max(b.g,b.b));
-    col *= 1.-min(air,1.)*.80*(min(on,1.)-min(b,1.));      // 先滤掉不属于这一色的光，蓝天上的红才不发灰
-    col += b*air*.58*(1.-.55*min(col,1.));
-    float h0 = (ang-39.2)/4.2; col += vec3(1.,.93,.80)*air*exp(-h0*h0)*.085;      // 虹身外面一圈柔光，像在发亮
+    col *= 1.-min(air,1.)*.62*(min(on,1.)-min(b,1.));      // 先滤掉不属于这一色的光，蓝天上的红才不发灰
+    col += b*air*.44*(1.-.55*min(col,1.));
+    float h0 = (ang-39.2)/3.2; col += vec3(1.,.93,.80)*air*exp(-h0*h0)*.06;      // 虹身外面一圈柔光，像在发亮
     col += vec3(.060,.062,.055)*uRain.y*smoothstep(38.,29.,ang)*(1.-.5*cl.a);   // 虹的里侧总比外侧亮
     // 光色里绿要压过红，叠在蓝天上才是透亮的白，不会发紫
     // 雨停那一刻：阳光从左上角破开，暖光漫进来，光柱斜照下来；背光的一侧沉下去
