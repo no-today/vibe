@@ -87,7 +87,7 @@ void main(){
 
 const meshF = HEAD + HASH2 + `
 in vec3 vP,vN,vL; flat in float vM; out vec4 o;
-uniform vec3 uCam,uL,uLCol,uAmbHi,uAmbLo,uFog,uC2; uniform float uLamp,uFlip,uTrainX,uDusk;
+uniform vec3 uCam,uL,uLCol,uAmbHi,uAmbLo,uFog,uC2; uniform float uLamp,uFlip,uTrainX,uDusk; uniform sampler2D uSign;
 float nz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 bool is(float m){ return abs(vM-m) < .04; }
@@ -200,27 +200,23 @@ void main(){
   else if (abs(vM-1.65) < .02){                                        // 绕杆广告：褪色的底色，几行看不清的白字
     float a = atan(n.x,n.z), u = fract((a-atan(uCam.x-vP.x,-vP.z))/6.2832+.5), y = vP.y, id = floor((vP.z-9.)/24.+.5);
     vec3 bg = mod(id,3.) < 1. ? vec3(.10,.32,.24) : mod(id,3.) < 2. ? vec3(.62,.50,.12) : vec3(.08,.20,.42);
-    alb = bg; float fc = smoothstep(.15,.0,abs(u-.5));        // 字只印在朝镜头的一面
-    // 字：每格一个方块字，格里随机几笔横竖，远看就是一行看不清的字
-    vec2 q = vec2((u-.5)*6.2832*.17, y);                        // 换成米
-    vec2 g1 = vec2(q.x/.055+.5, (q.y-3.06)/.09), g2 = vec2(q.x/.13+.5, (q.y-2.48)/.15);
-    float ch = 0.;
-    for (int k = 0; k < 2; k++){
-      vec2 g = k == 0 ? g1 : g2, c = floor(g), f = fract(g); bool ok = k == 0 ? abs(c.x) <= 2. && c.y == 0. : c.x == 0. && c.y >= 0. && c.y < 3.;
-      if (!ok) continue;
-      vec2 sg = floor(f*3.), sf = fract(f*3.); float hv = h21(c*7.1+sg+id*3.+float(k)*11.);
-      float st = hv < .45 ? step(abs(sf.y-.5),.18) : hv < .8 ? step(abs(sf.x-.5),.18) : 0.;   // 横或竖一笔
-      ch = max(ch, st*step(.10,f.x)*step(f.x,.90)*step(.08,f.y)*step(f.y,.92));
-    }
-    alb = mix(alb, vec3(.88,.87,.82), ch*smoothstep(.22,.12,abs(u-.5)));
+    alb = bg; float fc = smoothstep(.26,.20,abs(u-.5));        // 字只印在朝镜头的一面
+    vec2 q = vec2((.5-u)*6.2832*.17/.34+.5, (3.32-y)/.90);      // 牌面展开约 .34 × .90 米，字见 scene/signs.js
+    float ink = textureLod(uSign, vec2((clamp(q.x,.01,.99)+mod(id,3.))/3.,q.y), log2(max(gw*900.,1.))).r;
+    ink *= .80+.20*nz(vec2(a*30.,y*40.));                       // 漆面磨花了
+    alb = mix(alb, vec3(.88,.87,.82), ink*fc);
     alb = mix(alb, vec3(.80), step(abs(y-2.46),.03)+step(abs(y-3.28),.03));
     alb *= .80+.25*nz(vec2(a*4.,y*3.)); gloss = .15;
   }
   else if (is(1.)){                                        // 离心混凝土杆：细腻、略带雨痕
     float a = abs(n.y) > .5 ? 0. : atan(n.x,n.z);
-    alb = vec3(.34,.335,.33)*(.90+.16*nz(vec2(a*3.,vP.y*.7)));
-    alb *= 1.-.20*smoothstep(.55,.9,nz(vec2(a*7.+3.,vP.y*.22)));
-    alb *= .96+.08*h21(floor(vec2(a*60.,vP.y*70.)));
+    vec2 g = vec2(a*.15, vP.y);                            // 杆面展开成米
+    float fine = smoothstep(.022,.006,gw), k = round((vP.z-9.2)/24.);
+    alb = vec3(.34,.335,.325)*(.80+.34*nz(vec2(g.x*11.+k*7.,g.y*2.6)));                  // 深浅不匀的水泥
+    alb *= 1.+fine*(.22*(nz(g*70.)-.5)+.14*(nz(g*23.)-.5));                              // 砂粒
+    alb *= 1.-fine*.16*smoothstep(.78,.95,nz(g*vec2(48.,60.)+9.));                                // 气孔
+    float run = smoothstep(.52,.86,nz(vec2(g.x*30.+k*5.,g.y*.30)));                       // 雨水从横担、抱箍底下淌下来，越往下越淡
+    alb *= 1.-run*(.16+.34*max(exp(-max(7.98-g.y,0.)*.9)*step(g.y,7.98), exp(-max(6.62-g.y,0.)*.8)*step(g.y,6.62)));
     alb *= mix(.50,1.,smoothstep(.02,.50,vP.y+.12*nz(vec2(a*4.,1.))));   // 水线以上一截是湿的
     float rust = smoothstep(.72,.95,nz(vec2(a*16.,vP.y*.5)))*smoothstep(4.,7.8,vP.y);   // 镀锌件淌下来的锈
     alb = mix(alb, vec3(.34,.22,.14), rust*.55);
@@ -248,8 +244,21 @@ void main(){
     nl = mix(nl, smoothstep(-.02,.30,dot(n,uL)), .55);
     amb *= mix(vec3(1), vec3(.84,.93,1.12)*(vM < 1.7 ? .80 : .92), day*(1.-nl));
   }
+  if (is(1.) || is(1.65)){                                 // 横担和变压器投在杆身上的影子：朝光走，看会不会碰到它们
+    float k = round((vP.z-9.2)/24.), sh = 0.; vec2 q = vP.xz-vec2(6.7-k*4.7,9.2+k*24.);
+    float s = (-.19-q.y)/min(uL.z,-.02), y = vP.y+uL.y*s, x = q.x+uL.x*s;
+    if (uL.z < -.02 && s > 0.) for (int i = 0; i < 2; i++){
+      float d = abs(y-(i == 0 ? 8.04 : 6.68)), w = i == 0 ? 1.18 : .86;
+      sh = max(sh, smoothstep(.075,.045,d)*step(abs(x),w));
+    }
+    if (mod(k,2.) < .5){
+      vec2 l = uL.xz/max(length(uL.xz),.05), e = vec2(-.52,-.06)-q; float t = dot(e,l), h = vP.y+uL.y*t/max(length(uL.xz),.05);
+      sh = max(sh, smoothstep(.31,.27,abs(e.x*l.y-e.y*l.x))*step(0.,t)*smoothstep(5.16,5.22,h)*smoothstep(6.16,6.10,h));
+    }
+    nl *= 1.-.88*sh;
+  }
   vec3 c = alb*(amb+uLCol*nl*.85);
-  if (hard) c += uLCol*alb*pow(1.-max(dot(n,v),0.),2.5)*smoothstep(.0,.3,dot(n,uL))*.9;
+  if (hard) c += uLCol*alb*step(.001,nl)*pow(1.-max(dot(n,v),0.),2.5)*smoothstep(.0,.3,dot(n,uL))*.9;
   bool her = vM > 5.5 && vM < 6.9, cloth = is(6.2) || is(6.5);
   if (her) c = alb*(mix(mix(uAmbLo,uAmbHi,n.y*.5+.5)*.95,mix(uFog,vec3(dot(uFog,vec3(.33))),.65),.32)+uLCol*(nl*.75+(cloth ? .30 : .08)*max(dot(-n,uL),0.)));   // 多吃一点地平线的颜色；棉布与草编会透光
   c += uLCol*rim*pow(max(dot(-v,uL),0.),3.)*(is(6.4) ? .18 : .5) + uC2*rim*.10;

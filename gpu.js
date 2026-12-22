@@ -57,6 +57,13 @@ function fill(p, to, sets) {
   gl.viewport(0, 0, to ? to.w : canvas.width, to ? to.h : canvas.height);
   use(p, ...sets); gl.bindVertexArray(emptyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
+// 把一张二维画布传上去，带缩小用的多级纹理
+function picture(canvas2d) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, canvas2d);
+  gl.generateMipmap(gl.TEXTURE_2D); texParams(gl.TEXTURE_2D, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
+  return tex;
+}
 function bake3D(p, [w, h, d], fmt, wrap, set) {
   const tex = gl.createTexture(), fb = gl.createFramebuffer();
   gl.bindTexture(gl.TEXTURE_3D, tex); gl.texStorage3D(gl.TEXTURE_3D, 1, fmt, w, h, d); texParams(gl.TEXTURE_3D, gl.LINEAR, wrap);
@@ -101,5 +108,5 @@ function buffers(w, h, cs, mk, ns) {
   return R;
 }
 
-return { program, finish, use, target, pass, add, bake3D, upload, maxSamples, MIRROR, buffers, emptyVao };
+return { program, finish, use, target, pass, add, bake3D, picture, upload, maxSamples, MIRROR, buffers, emptyVao };
 };

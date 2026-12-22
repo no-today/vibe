@@ -2,7 +2,7 @@
 
 盛夏，浅海，一排伸向海平线的电线杆，不知何时驶过的两节气动车，和站在十七米外的白色背影。
 
-一片可以拨动时间的日漫风天空。整幅画面与全天环境声都由显卡与浏览器在每一帧现场算出——**没有一张贴图、没有一个模型文件、没有外部依赖、没有构建步骤**。整站代码约 202 KB（压缩后约 90 KB）。
+一片可以拨动时间的日漫风天空。整幅画面与全天环境声都由显卡与浏览器在每一帧现场算出——**没有一张图片素材、没有一个模型文件、没有外部依赖、没有构建步骤**。整站代码约 202 KB（压缩后约 90 KB）。
 
 *A time-scrubbable anime summer sky rendered entirely in real-time WebGL2 & WebAudio. Zero textures, zero 3D assets, zero dependencies, zero build step.*
 

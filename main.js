@@ -27,7 +27,7 @@ const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPr
 if (!gl || !gl.getExtension('EXT_color_buffer_float')) { root.classList.add('fallback'); return; }
 gl.getExtension('OES_texture_float_linear');
 
-const { program, finish, use, target, pass, add, bake3D, upload, maxSamples, MIRROR, buffers, emptyVao } = Gpu(gl, canvas);
+const { program, finish, use, target, pass, add, bake3D, picture, upload, maxSamples, MIRROR, buffers, emptyVao } = Gpu(gl, canvas);
 
 const CAM_Y = 1.7, GIRL_Z = 17;
 const camX = () => V.baseX + mouse.sx * .32;
@@ -207,7 +207,7 @@ async function start() {
   const milk = target(3072, 768); pass(P.bakeMilk, milk);
   const env = bake3D(P.bakeEnv, [240, 64, 80], gl.RG16F, gl.CLAMP_TO_EDGE, { ...BOX, uBlob: blobs.all, uCount: blobs.all.length / 4, uMain: blobs.main });
   gl.bindTexture(gl.TEXTURE_3D, env); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  const model = Models.buildMesh(), mesh = upload(model); Birds.wires = model.perch;
+  const model = Models.buildMesh(), mesh = upload(model), signs = picture(Signs.paint()); Birds.wires = model.perch;
   // 以画布实际的 CSS 尺寸为准（100dvh 随地址栏伸缩），同一帧内的多次通知合并成一次
   let rz = 0; new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(resize); }).observe(canvas);
   resize();
@@ -223,7 +223,7 @@ async function start() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, ms); const vh = flip > 0 ? to.h : to.h / MIRROR;      // 视口照整幅画面算，超出缓冲的部分自然裁掉
     gl.viewport(0, 0, to.w, vh);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-    use(P.mesh, common, { uFlip: flip, uRes: [to.w, vh] }); gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+    use(P.mesh, common, { uSign: signs, uFlip: flip, uRes: [to.w, vh] }); gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
     gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.fb);
     gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);

@@ -19,6 +19,7 @@
 | `scene/palette.js` | `daylight(hour)`：由时刻算出颜色、光源方向与亮灯程度（含 `RISE`、`SET`） |
 | `scene/clouds.js` | `Clouds`：手工摆放的云塔椭球构图，供烘焙距离场骨架 |
 | `scene/models.js` | `Models`：电杆、铁路、列车、人物、鸟的顶点生成与去重，不碰 WebGL |
+| `scene/signs.js` | `Signs`：把绕杆广告的字写在二维画布上，由 `gpu.js` 上传、`shaders/mesh.js` 贴图 |
 | `scene/actors.js` | `Actors`：人（`Her`）、小鸟（`Birds`）、电线弹动（`WireSway`）、海鸥（`Gulls`）每帧姿态 |
 | `shaders/common.js` | `GLSL` 公共片段与 `SHADERS` 容器，最先加载 |
 | `shaders/clouds.js` | 3D Worley 噪声与云骨架烘焙，每帧交错分带的体积云步进 |
