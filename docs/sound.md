@@ -54,10 +54,10 @@ flowchart LR
 
 | 时段 | 曲子 |
 |---|---|
-| 4:00～7:30 | 天門「想い出は遠くの日々」、高木正勝「あたらしい朝」、Kashiwa Daisuke「Greenery Rain」 |
-| 7:30～16:00 | 久石譲「6番目の駅」、CANACANA「風のとおり道」、Kashiwa Daisuke「A Silent Summer」 |
-| 16:00～19:42 | RADWIMPS「かたわれ時」「三葉のテーマ」、haruka nakamura「夕べの祈り」 |
-| 19:42～4:00 | 坂本龍一「Aqua」「andata」「opus」、haruka nakamura「arne」 |
+| 4:00～7:30 | 天門「想い出は遠くの日々」「空と海の詩」、久石譲「旅立ち」「五月の村」、吉森信「きみが呼ぶ名まえ」「草躍る風の響き」「春を知らせるもの」「春の息吹」、高木正勝「あたらしい朝」「雨上がりの家」「陽だまりの守唄」、岸部眞明「Hana」「Spring Comes」「Morning Glory」、村松崇継「杏奈(ピアノバージョン)」、haruka nakamura「elm」 |
+| 7:30～16:00 | 久石譲「海の見える街」「晴れた日に」「空とぶ宅急便」「Summer」「あの夏へ」、CANACANA「風のとおり道」、吉森信「ゆるやかな畦道で」「めぐる夏の便り」、岸部眞明「Drifting Clouds」「Dandelion」「Miracle Mountain」「Forever Mt. Fuji」、高木正勝「そらつつみ」「虹のたてがみ」、天門「希望と憧れ」 |
+| 16:00～19:42 | 高梨康治「五月雨」、六三四プロジェクト「哀と愁」、天門「桜花抄」「雲のむこう、約束の場所」、RADWIMPS「かたわれ時」「三葉のテーマ」、久石譲「アシタカとサン」「ふたたび」、吉森信「橙色の時」「暖かい家路」、岸部眞明「End of the Summer Sea」、押尾コータロー「黄昏」、宗次郎「故郷の原風景」、坂本龍一「energy flow」 |
+| 19:42～4:00 | 六三四プロジェクト「孤独」「哀と悲」、天門「One more time, One more chance (PIANO version)」、坂本龍一「Aqua」「opus」「andata」「鉄道員 (piano version)」、haruka nakamura「arne」「lamp」、久石譲「6番目の駅」、吉森信「満天の星」「ほのかな記憶」、岸部眞明「Night Sky」「Nocturne」 |
 
 规则：
 
