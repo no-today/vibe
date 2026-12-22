@@ -11,6 +11,8 @@
 | 衣服、帽子的颜色 | `shaders/mesh.js` 的 `meshF`，搜 `vM < 6.15` 那几行 |
 | 环境声的时段和频率 | `audio.js` 的 `LIFE` |
 | 打开时停在几点 | `main.js` 的 `LAND` |
+| 事件多久后变稀、稀多少 | `main.js` 的 `tick()`，搜 `rare` |
+| 多久没人碰就回到此刻 | `main.js` 的 `HOME` |
 | 时间流逝的快慢 | `main.js` 的 `FLOW` 和 `pace()` |
 
 改了 js 或 css 不用动版本号：`index.html` 里固定写 `?v=dev`，`worker/` 在返回首页时换成当次部署的版本号，老访客就不会拿到缓存。新加的脚本也照写 `?v=dev`，离线缓存靠它认文件。

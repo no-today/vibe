@@ -7,9 +7,9 @@ const rand = (a, b) => a + Math.random() * (b - a);
 
 /* ---------- 合成 ---------- */
 function build(ctx) {
-  const master = ctx.createGain(), limit = ctx.createDynamicsCompressor(), amb = ctx.createGain(), away = ctx.createGain();   // away：切到后台时单独淡出环境声
+  const master = ctx.createGain(), limit = ctx.createDynamicsCompressor(), amb = ctx.createGain(), away = ctx.createGain(), level = ctx.createGain();   // away：切到后台时单独淡出环境声；level：访客调的环境声音量
   limit.threshold.value = -12; limit.ratio.value = 6;
-  amb.connect(away).connect(master).connect(limit).connect(ctx.destination); master.gain.value = 0;
+  amb.connect(away).connect(level).connect(master).connect(limit).connect(ctx.destination); master.gain.value = 0;
 
   // 8 秒立体声粉噪，首尾交叉淡化以便无缝循环
   const sr = ctx.sampleRate, N = sr * 8, F = sr / 2, pink = ctx.createBuffer(2, N, sr);
@@ -206,7 +206,7 @@ function build(ctx) {
     if (kan && coming && t > nextKan) { nextKan = t + .47; if (!crossing) crossing = panned(.75); kankan(.016 * (1 - rain * .5)); }
     stir(t, hour, rain);
   }
-  return { boom, flutter, chirp, master, amb, away, tick, drop, chime, soon };
+  return { boom, flutter, chirp, master, amb, away, level, tick, drop, chime, soon };
 }
 
 
@@ -214,21 +214,27 @@ function build(ctx) {
 // 一项可以只写文件名（任何时刻都能放），也可以写 { file, from, to, gain }
 const list = (window.MUSIC || []).map((x) => typeof x === 'string' ? { file: x } : x).filter((x) => x && x.file).map((x) => ({ gain: 1, at: 0, bad: false, ...x }));
 const player = new Audio(); player.preload = 'none';
-const TARGET = .75;
-let index = 0, loaded = -1, cur = 0, seq = 0, rest = 0, clockH = 18.45, stopFade = () => {}, wire = null;
+// 访客调的音量，0 ~ 1，记在本机；按平方换算，听感才均匀。环境声以 .6 为原本的大小
+const mix = { music: .87, amb: .6 };
+try { const m = JSON.parse(localStorage.getItem('mix')); for (const k in mix) if (m?.[k] >= 0 && m[k] <= 1) mix[k] = m[k]; } catch {}
+const ambLevel = () => (mix.amb / .6) ** 2;
+const past = [];                                                // 放过的曲子，给「上一首」用
+let index = 0, loaded = -1, cur = 0, seq = 0, rest = 0, dial = () => 18.45, stopFade = () => {}, wire = null;
 // iOS 上 audio.volume 只读（写了不报错但读回来永远是 1）：改从 WebAudio 里走一道增益，淡入淡出才有效
 const canVol = (() => { player.volume = .5; const ok = Math.abs(player.volume - .5) < .01; player.volume = 0; return ok; })();
-const out = (v) => { cur = v; const g = clamp(v * (list[index]?.gain ?? 1), 0, 1); if (canVol) player.volume = g; else if (wire) wire.gain.value = g; };
+const out = (v) => { cur = v; const g = clamp(v * mix.music ** 2 * (list[index]?.gain ?? 1), 0, 1); if (canVol) player.volume = g; else if (wire) wire.gain.value = g; };
 const nameOf = (file) => file.split('/').pop().replace(/\.[^.]+$/, '');
 const session = list.length && navigator.mediaSession;
 const fits = (m, h) => m.from == null || (m.from <= m.to ? h >= m.from && h < m.to : h >= m.from || h < m.to);   // from 大于 to 就是跨过午夜
-// 随机挑一首合适此刻的，尽量不重复刚放过的；有专属时段的优先于随时都能放的
-function pick(h) {
-  const ok = list.map((m, i) => i).filter((i) => !list[i].bad && fits(list[i], h)), own = ok.filter((i) => list[i].from != null);
-  const pool = own.length ? own : ok, fresh = pool.filter((i) => i !== index || !title.textContent), from = fresh.length ? fresh : pool;
+// 随机挑一首合适此刻的，这个时段的都放过一遍才重来；有专属时段的优先于随时都能放的
+function pick() {
+  const h = dial(), ok = list.map((m, i) => i).filter((i) => !list[i].bad && fits(list[i], h)), own = ok.filter((i) => list[i].from != null);
+  const pool = own.length ? own : ok; let from = pool.filter((i) => !list[i].heard);
+  if (!from.length) { for (const i of pool) list[i].heard = false; from = pool.length > 1 ? pool.filter((i) => i !== index) : pool; }
   return from.length ? from[Math.floor(Math.random() * from.length)] : -1;
 }
 function show() {
+  list[index].heard = true; if (past.at(-1) !== index) past.push(index); if (past.length > 50) past.shift();
   title.textContent = nameOf(list[index].file); title.setAttribute('aria-label', `正在播放 ${title.textContent}，点按播放下一首`);
   if (session) session.metadata = new MediaMetadata({ title: title.textContent.split(' - ').pop(), artist: title.textContent.split(' - ')[0] });
 }
@@ -251,7 +257,8 @@ const ramp = (to, sec) => new Promise((done) => {
   const id = setInterval(step, 40); stopFade = () => { clearInterval(id); stopFade = () => {}; done(); };
   step();
 });
-const hush = (sec) => { title.hidden = true; if (A) A.soon(A.amb.gain, 1, sec); };     // 没有音乐时，把场子还给水声和虫鸣
+const duck = (sec) => { if (A) A.soon(A.amb.gain, !title.hidden && mix.music > .05 ? .42 : 1, sec); };   // 有音乐时环境声让一让；音乐关到底就不必让
+const hush = (sec) => { title.hidden = true; duck(sec); };     // 没有音乐时，把场子还给水声和虫鸣
 // 两首曲子不叠在一起：先退场，留一口气，下一首再进来
 async function change(i, fade = 1.6, gap = .7, rise = 2.6) {
   const my = ++seq; clearTimeout(rest);
@@ -263,36 +270,38 @@ async function change(i, fade = 1.6, gap = .7, rise = 2.6) {
     await new Promise((r) => setTimeout(r, gap * 1000)); if (my !== seq || !on) return;
     if (!await play() || my !== seq) return;
   }
-  index = i; show(); fadeTo(TARGET, rise, my);
+  index = i; show(); fadeTo(1, rise, my);
 }
-const next = (by = 1) => {                                      // 手动换歌：在整张列表里走，放完再回到当下时段
-  let i = index; for (let k = 0; k < list.length; k++) { i = (i + by + list.length) % list.length; if (!list[i].bad) break; }
+const next = (back) => {                                        // 手动换歌：往后是这个时段的下一首，往前是刚放过的那首
+  if (back) past.pop();
+  const i = back ? past.pop() ?? index : pick(); if (i < 0) return;
   list[i].at = 0; if (i === index) { player.currentTime = 0; return; }
   index = i; show(); if (on) change(i, .28, 0, .5);
 };
-player.addEventListener('playing', () => { title.hidden = !on; if (A) A.soon(A.amb.gain, .42, 1.2); if (session) session.playbackState = 'playing'; });
+player.addEventListener('playing', () => { title.hidden = !on; duck(1.2); if (session) session.playbackState = 'playing'; });
 player.addEventListener('pause', () => { if (session) session.playbackState = 'paused'; });
-player.addEventListener('ended', () => {                        // 一曲终了，先听一会儿水声，再放这个时段的下一首
+player.addEventListener('ended', () => {                        // 一曲终了，先听一会儿水声，再放这个时段的下一首；在后台没有水声可听，只留一口气
   list[index].at = 0; loaded = -1; hush(2.5); clearTimeout(rest);
-  rest = setTimeout(() => { if (!on) return; const i = pick(clockH); change(i, 0, 0); }, 9000);
+  rest = setTimeout(() => { if (!on) return; change(pick(), 0, 0); }, (document.hidden ? rand(4, 9) : rand(15, 60)) * 1000);
 });
 player.addEventListener('error', () => {                        // 找不到的文件跳过；全都不行就只留环境声
   if (loaded < 0) return; console.warn('无法播放 music/' + list[loaded].file); list[loaded].bad = true; loaded = -1;
-  if (on) change(pick(clockH), 0, 0);
+  if (on) change(pick(), 0, 0);
 });
 title.addEventListener('click', () => next());
-if (session) for (const [k, f] of [['play', () => setOn(true)], ['pause', () => setOn(false)], ['nexttrack', () => next()], ['previoustrack', () => next(-1)]]) try { session.setActionHandler(k, f); } catch {}
+if (session) for (const [k, f] of [['play', () => setOn(true)], ['pause', () => setOn(false)], ['nexttrack', () => next()], ['previoustrack', () => next(true)]]) try { session.setActionHandler(k, f); } catch {}
 
-// 时间自然流过分界时，让正在放的曲子放完；被人拨过去的，等手停稳了再换
+// 时间自己走过分界时，让正在放的曲子放完；被人拨过去的（main.js 调 turn()），等手停稳了再换
 let lastH = null, lastT = 0, moved = false, still = 0;
+const turn = () => { moved = true; still = performance.now(); };
 function follow(h) {
-  const t = performance.now(), dt = Math.max(t - lastT, 1) / 1000; lastT = t; clockH = h;
+  const t = performance.now(), dt = Math.max(t - lastT, 1) / 1000; lastT = t;
   let d = lastH == null ? 0 : h - lastH; d -= Math.round(d / 24) * 24; lastH = h;
-  const fast = Math.abs(d) / dt > .12; if (fast) { moved = true; still = t; }
+  if (Math.abs(d) / dt > .12) still = t;
   if (!on || !list.length || !moved || t - still < 700) return;
   moved = false;
-  if (index >= 0 && list[index] && !list[index].bad && fits(list[index], h)) { if (loaded === index && player.paused && !player.ended) change(index); return; }
-  change(pick(h));
+  if (index >= 0 && list[index] && !list[index].bad && fits(list[index], dial())) { if (loaded === index && player.paused && !player.ended) change(index); return; }
+  change(pick());
 }
 
 /* ---------- 开关 ---------- */
@@ -302,20 +311,31 @@ function setOn(v, auto) {
   on = v; btn.setAttribute('aria-pressed', on); clearTimeout(sleep); const my = ++seq;
   if (on) {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (!A) A = build(ctx);
+    if (!A) { A = build(ctx); A.level.gain.value = ambLevel(); }
     try { navigator.audioSession.type = auto ? 'ambient' : 'playback'; } catch {}   // iPhone 拨到静音时：自动响起的守规矩不出声，主动点开的仍要响
     ctx.resume(); A.soon(A.master.gain, .9, .7); background(document.hidden);
     if (list.length) {
       if (!canVol && !wire) { wire = ctx.createGain(); wire.gain.value = 0; ctx.createMediaElementSource(player).connect(wire).connect(ctx.destination); }
-      clearTimeout(rest); moved = false; const i = list[index] && loaded === index && fits(list[index], clockH) ? index : pick(clockH);
-      if (i >= 0) { index = i; show(); if (player.paused) out(0); play().then((ok) => ok && my === seq && fadeTo(TARGET, 2, my)); }   // 必须在点击的同一刻调用 play()，手机才放行
+      clearTimeout(rest); moved = false; const i = list[index] && loaded === index && fits(list[index], dial()) ? index : pick();
+      if (i >= 0) { index = i; show(); if (player.paused) out(0); play().then((ok) => ok && my === seq && fadeTo(1, 2, my)); }   // 必须在点击的同一刻调用 play()，手机才放行
     }
   } else {
     A.soon(A.master.gain, 0, .18); sleep = setTimeout(() => ctx.suspend(), 1200); title.hidden = true;
     clearTimeout(rest); if (list.length) fadeTo(0, .5, my).then((ok) => ok && player.pause());
   }
 }
-btn.addEventListener('click', () => { setOn(!on); armed = false; try { localStorage.setItem('sound', on ? 'on' : 'off'); } catch {} });
+btn.addEventListener('click', () => { setOn(!on); armed = false; document.documentElement.classList.toggle('mixing', on && matchMedia('(hover: none)').matches); try { localStorage.setItem('sound', on ? 'on' : 'off'); } catch {} });
+
+// 两条音量滑杆：悬停声音按钮时浮出；触屏上点开声音后出现，跟着按钮一起退场
+const panel = document.querySelector('.mix');
+for (const el of panel.querySelectorAll('input')) {
+  el.value = mix[el.name] * 100;
+  el.addEventListener('input', () => {
+    mix[el.name] = el.value / 100; out(cur); duck(.3); if (A) A.soon(A.level.gain, ambLevel(), .06);
+    try { localStorage.setItem('mix', JSON.stringify(mix)); } catch {}
+  });
+}
+if (!list.length) panel.querySelector('[name=music]').closest('label').hidden = true;
 
 // 默认有声。浏览器多半不准网页一打开就出声：准就直接响，不准就等访客第一次碰页面；亲手关过的人不再打扰
 let armed = true; try { armed = localStorage.getItem('sound') !== 'off'; } catch {}
@@ -342,5 +362,5 @@ document.addEventListener('visibilitychange', () => background(document.hidden))
 // 来电、闹钟会把 iPhone 上的声音打断，而且只有手指再碰一下才准恢复
 addEventListener('pointerup', () => { if (!on || !ctx) return; if (ctx.state !== 'running') ctx.resume(); if (wire && player.paused && loaded >= 0 && cur > 0) player.play().catch(() => {}); });
 const live = () => on && A;
-return { build, auto, tick: (s) => { follow(s.hour); if (live()) A.tick(s); }, drop: (p, k) => { if (live()) A.drop(p, k); }, chime: (p, h) => { if (live()) A.chime(p, h); }, boom: (p) => { if (live()) A.boom(p); }, flutter: (p) => { if (live()) A.flutter(p); }, chirp: (p, n) => { if (live()) A.chirp(p, n); } };
+return { build, auto, turn, tick: (s) => { dial = s.dial; follow(s.hour); if (live()) A.tick(s); }, drop: (p, k) => { if (live()) A.drop(p, k); }, chime: (p, h) => { if (live()) A.chime(p, h); }, boom: (p) => { if (live()) A.boom(p); }, flutter: (p) => { if (live()) A.flutter(p); }, chirp: (p, n) => { if (live()) A.chirp(p, n); } };
 })();

@@ -34,14 +34,21 @@
 <div class="time">
   <button id="now" type="button" title="转到此刻" aria-label="转到此刻"><output id="clock" for="hour" aria-live="off">18:27</output></button>
   <input id="hour" type="range" min="0" max="1439" step="1" value="1107" aria-label="一天中的时间">
-  <span id="hint" aria-hidden="true">拖动天空</span>
+  <button id="hint" type="button" disabled>拖动天空</button>
 </div>
 
-<nav aria-label="声音与社交账号">
+<nav aria-label="声音、全屏与社交账号">
   <span class="fill" aria-hidden="true"></span>
-  <button id="track" type="button" hidden></button>
+  <div class="deck">
+    <div class="mix">
+      <label>音乐<input name="music" type="range" min="0" max="100" aria-label="音乐音量"></label>
+      <label>环境<input name="amb" type="range" min="0" max="100" aria-label="环境声音量"></label>
+    </div>
+    <button id="track" type="button" hidden></button>
+  </div>
   <a href="https://github.com/no-today/vibe" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
   <a href="https://x.com/no_today_" target="_blank" rel="me noopener" aria-label="X"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+  <button id="full" type="button" title="全屏（F）" aria-label="全屏" hidden><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1 1h5v1.4H2.4V6H1zM10 1h5v5h-1.4V2.4H10zM1 10h1.4v3.6H6V15H1zM13.6 10H15v5h-5v-1.4h3.6z"/></svg></button>
   <button id="sound" type="button" aria-label="声音" aria-pressed="false"><i></i><i></i><i></i><i></i></button>
 </nav>
 

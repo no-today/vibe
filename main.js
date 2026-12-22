@@ -12,7 +12,7 @@ const { clamp, smooth } = Ease, { BOX } = Clouds;
 /* ---------- 链接：共享 hover 背景 ---------- */
 {
   const nav = $('nav'), fill = $('.fill');
-  for (const a of nav.querySelectorAll('a, #sound')) a.addEventListener('pointerenter', (e) => {
+  for (const a of nav.querySelectorAll('a, #full, #sound')) a.addEventListener('pointerenter', (e) => {
     if (e.pointerType === 'touch') return;
     // 首次进入直接就位，组内切换才平移
     fill.classList.toggle('slide', fill.classList.contains('on'));
@@ -69,7 +69,7 @@ if (tour) { live = false; root.classList.add('tour'); }
 const ripples = new Float32Array(14 * 4); let ripI = 0, lastRip = [0, 0];
 const meteors = new Float32Array(24).fill(-99); let metI = 0, nextMet = 3;
 // 花火：远处小镇的夏祭，隔一阵放一组
-const fireworks = new Float32Array(16).fill(-99), booms = []; let nextFw = 9;
+const fireworks = new Float32Array(16).fill(-99), booms = []; let nextFw = 9, fwLeft = 4;   // fwLeft：这一场还剩几组
 let fwNow = new URLSearchParams(location.search).has('fw');
 function launch(time) {
   const n = 2 + Math.floor(Math.random() * 3), from = Math.random(); let t = time;
@@ -93,26 +93,39 @@ const rainy = !reduced && !coarse;   // 手机上先不下雨
 let trainAt = Number.isFinite(param) ? 1 : 2 + Math.random() * 6;   // 这趟列车从画面外出发的时刻
 const HAND = 22, STEP = 8;                    // 画面追赶 goal 的快慢：手上拖的要贴手；滚轮和按键一格跳得远，放慢才连得成一片
 let chase = HAND;
+// 被人拨走之后，几分钟没人碰就慢慢回到此刻；held：点了「停在这一刻」，时间不走，也不回去
+const HOME = 300; let held = false;
 let lean = 3;                                // 镜头跟随的快慢
 const mouse = { x: 0, y: 0, sx: 0 };
 const now = () => performance.now() / 1000;
 let t0 = now();
 
-function touched() { intro = tour = null; live = false; root.classList.add('touched'); }
+const hint = $('#hint');
+const say = (text, act = false) => { hint.textContent = text; hint.disabled = !act; };
+const offer = () => say(held ? '已停住，点按继续' : '停在这一刻', true);
+function touched() { intro = tour = null; live = false; root.classList.add('touched'); offer(); SkyAudio.turn(); }
+hint.addEventListener('click', () => { held = !held; vel = 0; goal = hour; offer(); });
 // 离此刻还差几小时，走近的那一边
 const toNow = () => { const r = localHour() - hour; return r - Math.round(r / 24) * 24; };
-// 点一下时钟，天空转到此刻，然后按真实的快慢往前走，直到有人再拨动它
-$('#now').addEventListener('click', () => {
-  const d = toNow(); vel = 0; live = true; $('#hint').textContent = '此刻'; root.classList.remove('touched');
-  if (reduced) { intro = null; hour = goal = hour + d; } else intro = { t: 0, from: hour, to: hour + d, dur: 1.2 + Math.abs(d) * .25 };
-});
+// 天空转到此刻，然后按真实的快慢往前走，直到有人再拨动它；slow 是每差一小时多花的秒数
+function home(slow) {
+  const d = toNow(); vel = 0; live = true; held = false; say('此刻'); root.classList.remove('touched');
+  if (reduced) { intro = null; hour = goal = hour + d; } else intro = { t: 0, from: hour, to: hour + d, dur: 1.2 + Math.abs(d) * slow };
+}
+$('#now').addEventListener('click', () => { home(.25); SkyAudio.turn(); });
+const due = () => !live && !held && !drag && !tour && !Number.isFinite(param) && now() - woke > HOME;
+// 配乐按几点来选。页面在后台时画面不走，所以跟着此刻的时候直接看真实时间
+const dial = () => { const h = live || due() ? localHour() : hour; return ((h % 24) + 24) % 24; };
 // 几秒没人碰，按钮就退场，只留画面；一动就回来
 let idle = 0, asleep = false, woke = now();   // woke：上次有人动它的时刻
 function wake() {
-  woke = now();
-  root.classList.remove('idle'); clearTimeout(idle);
+  woke = now(); doze();
+  root.classList.remove('idle');
   if (asleep) { asleep = false; setTimeout(() => { if (!asleep) root.classList.remove('asleep'); }, 450); }   // 唤醒用的这一下不能顺手点中刚浮现的按钮
-  idle = setTimeout(() => { if (drag || document.querySelector(':focus-visible')) return wake(); asleep = true; root.classList.add('idle', 'asleep', 'rested'); }, root.classList.contains('touched') ? 4000 : 8000);
+}
+function doze() {
+  clearTimeout(idle);
+  idle = setTimeout(() => { if (drag || document.querySelector(':focus-visible')) return doze(); asleep = true; root.classList.remove('mixing'); root.classList.add('idle', 'asleep', 'rested'); }, root.classList.contains('touched') ? 4000 : 8000);
 }
 for (const e of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'focusin']) addEventListener(e, wake, { passive: true, capture: true });
 function ripple(cx, cy, power) {
@@ -157,7 +170,7 @@ canvas.addEventListener('wheel', (e) => {
   goal += clamp(d * (e.deltaMode ? 30 : 1), -160, 160) * .0035;
 }, { passive: false });
 
-if (coarse) $('#hint').textContent = '左右滑动天空';
+if (coarse) say('左右滑动天空');
 const clock = $('#clock'), range = $('#hour'), theme = $('meta[name=theme-color]'); let shown = -1, themed = -1;
 range.addEventListener('input', () => {
   touched(); vel = 0; chase = HAND;
@@ -165,7 +178,7 @@ range.addEventListener('input', () => {
 });
 // 方向键不必先选中滑杆；带修饰键的（如 Alt+← 后退）留给浏览器
 addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('.mix')) return;   // 音量滑杆自己用方向键
   const step = { ArrowLeft: -.25, ArrowDown: -.25, ArrowRight: .25, ArrowUp: .25, PageUp: 1, PageDown: -1 }[e.key];
   if (step) { e.preventDefault(); touched(); vel = 0; chase = STEP; goal += step; }   // 键盘可以跨过午夜
 });
@@ -267,6 +280,7 @@ async function start() {
   const full = () => (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.({ navigationUI: 'hide' }))?.catch(() => {});
   const keepOn = async () => { try { if (document.fullscreenElement && !document.hidden) lamp = await navigator.wakeLock.request('screen'); else { await lamp?.release(); lamp = null; } } catch {} };
   document.addEventListener('fullscreenchange', keepOn); document.addEventListener('visibilitychange', keepOn);
+  if (document.fullscreenEnabled) { $('#full').hidden = false; $('#full').addEventListener('click', full); }
   addEventListener('keydown', (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key.toLowerCase() === 'f') full();
@@ -283,15 +297,16 @@ async function start() {
     const n = now(), raw = n - last, dt = Math.min(raw, .05); last = n; frame++;
     const time = n - t0, prev = hour;
 
+    if (due() || live && !drag && !intro && Math.abs(toNow()) > .1) home(1.5);   // 后者：从后台或休眠回来，天色慢慢追上，不闪过去
     if (tour) {
       const gone = clamp((n - tour.from) * tour.speed, 0, tour.hours);
-      hour = goal = LAND + gone; vel = 0; if (gone >= tour.hours) tour = null;
+      hour = goal = LAND + gone; vel = 0; if (gone >= tour.hours) { tour = null; SkyAudio.turn(); }
     } else if (intro) {                           // 开场：此刻之前的几小时在几秒里过去，停在此刻
       intro.t += dt / (intro.dur || 5.2); const k = clamp(intro.t, 0, 1), e = 1 - (1 - k) ** 3;
       hour = goal = intro.from + (intro.to - intro.from) * e; if (k >= 1) intro = null;
     } else {
       if (live && !drag) goal = hour + toNow();
-      else if (!drag) { goal += (vel + FLOW * pace(hour)) * dt; vel *= Math.exp(-dt * 2.1); }
+      else if (!drag) { goal += (vel + (held ? 0 : FLOW * pace(hour))) * dt; vel *= Math.exp(-dt * 2.1); }
       hour += (goal - hour) * (1 - Math.exp(-dt * chase));   // 临界阻尼跟手
     }
     rate = Math.max(Math.abs(hour - prev) / Math.max(dt, .001), rate * .9);
@@ -318,21 +333,25 @@ async function start() {
       }
     }
 
-    if (time > nextMet) { nextMet = time + 4 + Math.random() * 9; meteor((Math.random() - .25) * V.uAspect * V.uF * 1.4, (.45 + Math.random() * .75) * V.uF, -2.62 + (Math.random() - .5) * .25); }
+    const rare = smooth(180, 720, time);         // 头几分钟热闹些，之后越来越稀，看久了仍是惊喜
+    if (time > nextMet) { nextMet = time + (4 + Math.random() * 9) * (1 + 5 * rare); meteor((Math.random() - .25) * V.uAspect * V.uF * 1.4, (.45 + Math.random() * .75) * V.uF, -2.62 + (Math.random() - .5) * .25); }
     if (!reduced) {
-      if (D.h < 19.67 || D.h > 23.5) nextFw = time + 4 + Math.random() * 10;
+      if (D.h < 19.67 || D.h > 23.5) { nextFw = time + 4 + Math.random() * 10; fwLeft = 4; }
       if (fwNow && time >= 2) { fwNow = false; nextFw = time; }
-      if (time >= nextFw) { nextFw = time + 25 + Math.random() * 35; launch(time); }
+      if (time >= nextFw) {   // 一场放几组，歇一阵再来一场
+        nextFw = time + 25 + Math.random() * 35; launch(time);
+        if (--fwLeft <= 0) { fwLeft = 3 + Math.floor(Math.random() * 4); nextFw += (300 + Math.random() * 300) * rare; }
+      }
       // 切回标签页时过期的响声直接丢掉，免得一起炸开
       while (booms.length && booms[0][0] <= time) { const [at, pan] = booms.shift(); if (time - at < .5 && D.night > .05) SkyAudio.boom?.(pan); }
     }
     if (rainy) {
       if (rainParam !== null && rainAt < -900) { rainAt = time - (parseFloat(rainParam) || 0); nextRain = time + 120; }
       if (D.h < 9 || D.h > 16) nextRain = Math.max(nextRain, time + 5);
-      if (time > nextRain) { nextRain = time + 110 + Math.random() * 80; shower(time, (Math.random() - .6) * .9); }
+      if (time > nextRain) { nextRain = time + (110 + Math.random() * 80) * (1 + 3 * rare); shower(time, (Math.random() - .6) * .9); }
     }
     // 乡下的车没个准点：开走之后隔上一阵才有下一趟，深夜更少
-    if (time > trainAt + (V.uAspect * V.uF * 92 + 88) / 17) trainAt = time + (D.h > 23.2 || D.h < 5 ? 110 + Math.random() * 160 : 45 + Math.random() * 100);
+    if (time > trainAt + (V.uAspect * V.uF * 92 + 88) / 17) trainAt = time + (D.h > 23.2 || D.h < 5 ? 110 + Math.random() * 160 : 45 + Math.random() * 100) * (1 + 1.5 * rare);
     const shot = view(time, D), { common, gm, drift, X } = shot;
 
     // 云最贵：每帧只算交错的一半竖条，两帧拼成一张再与历史混合，负载均匀、不卡顿
@@ -345,7 +364,7 @@ async function start() {
     { const gx = camX() + (common.uGirl[0] - camX()) * 45.4 / GIRL_Z, t = gm.uTrainX; Her.update(time, dt, t + 41.2 - gx, t - gx, t + 20.3 - common.uGirl[0]); }   // 以画面上车身与她重合为准
     const mid = gm.uTrainX + 20.3 - V.baseX;                  // 列车中点离镜头轴的距离
     WireSway.now = time; Birds.update(time, D.h, mid + 20.3, common.uRain[0]); Gulls.update(dt, D.h, V.baseX, X);
-    SkyAudio.tick({ hour: D.h, train: mid / (X * 46), near: smooth(shot.half * 1.1, 8, Math.abs(mid)), rain: common.uRain[0] });
+    SkyAudio.tick({ hour: D.h, dial, train: mid / (X * 46), near: smooth(shot.half * 1.1, 8, Math.abs(mid)), rain: common.uRain[0] });
     image(shot, frame % 64); R.drawn = true;
     if (frame === 3) { if (tour) tour.from = n + 2;   // 等淡入结束再走，片头有两秒静止画面好剪
       root.classList.add('ready'); wake(); SkyAudio.auto(); }

@@ -96,13 +96,14 @@ h1 { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inse
   font-variant-numeric: tabular-nums;
   min-width: 58px;
 }
+/* 平时是一句提示；拨动时间之后变成「停在这一刻」的开关 */
 #hint {
-  font-size: 13px;
-  transition: opacity .6s;
+  height: 44px; padding: 0; border: 0; background: none; color: inherit; text-shadow: inherit;
+  font: 13px/44px var(--sans); white-space: nowrap; border-radius: 8px;
 }
-.touched #hint { opacity: 0; }
+#hint:not(:disabled) { cursor: pointer; }
 
-#hour {
+#hour, .mix input {
   appearance: none;
   -webkit-appearance: none;
   width: 112px;
@@ -112,9 +113,9 @@ h1 { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inse
   cursor: grab;
   border-radius: 8px;
 }
-#hour::-webkit-slider-runnable-track { height: 1px; background: rgb(255 255 255 / .6); }
-#hour::-moz-range-track { height: 1px; background: rgb(255 255 255 / .6); }
-#hour::-webkit-slider-thumb {
+:is(#hour, .mix input)::-webkit-slider-runnable-track { height: 1px; background: rgb(255 255 255 / .6); }
+:is(#hour, .mix input)::-moz-range-track { height: 1px; background: rgb(255 255 255 / .6); }
+:is(#hour, .mix input)::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 11px; height: 11px; margin-top: -5px;
   border-radius: 50%;
@@ -122,13 +123,13 @@ h1 { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inse
   box-shadow: 0 0 12px 2px rgb(255 226 190 / .8);
   transition: scale .18s var(--spring);
 }
-#hour::-moz-range-thumb {
+:is(#hour, .mix input)::-moz-range-thumb {
   width: 11px; height: 11px; border: 0;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 12px 2px rgb(255 226 190 / .8);
 }
-#hour:active::-webkit-slider-thumb { scale: 1.35; }
+:is(#hour, .mix input):active::-webkit-slider-thumb { scale: 1.35; }
 
 nav {
   right: calc(var(--edge) - 14px + env(safe-area-inset-right));
@@ -156,7 +157,7 @@ nav :is(a, button):active { scale: .95; }
 
 /* 链接只是角落里的小记号，指到才亮起来 */
 nav svg { display: block; fill: currentColor; opacity: .62; filter: drop-shadow(0 0 6px rgb(10 14 50 / .45)); transition: opacity .2s; }
-nav a:is(:hover, :focus-visible) svg { opacity: 1; }
+nav :is(a, #full):is(:hover, :focus-visible) svg { opacity: 1; }
 /* 平时藏着，鼠标到了右下角才浮现 */
 @media (hover: hover) {
   nav::before { content: ""; position: absolute; inset: -12px; }
@@ -175,10 +176,30 @@ nav a:is(:hover, :focus-visible) svg { opacity: 1; }
 #sound i:nth-of-type(4) { animation-delay: -.95s !important; }
 @keyframes wave { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
 
-nav #track {
+/* 声音按钮上方：音量滑杆与曲名 */
+.deck {
   position: absolute;
   right: 0;
   bottom: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.deck > * { pointer-events: auto; }
+.mix {
+  padding: 0 14px;
+  font-size: 13px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .3s .15s, visibility 0s .45s;   /* 晚一点收，鼠标滑过去的路上不会消失 */
+}
+nav:has(#sound:hover, .deck > :hover, .mix :focus-visible) .mix, .mixing .mix { opacity: 1; visibility: visible; transition: opacity .2s; }
+.asleep .mix, .fallback .mix { visibility: hidden !important; }
+.mix label { display: flex; align-items: center; gap: 12px; height: 36px; white-space: nowrap; }
+.mix label[hidden] { display: none; }
+.mix input { height: 36px; }
+nav #track {
   height: 44px;
   max-width: min(60vw, 320px);
   display: block;
@@ -188,7 +209,8 @@ nav #track {
   font: 13px/44px var(--sans);
   text-shadow: inherit;
 }
-nav #track[hidden] { display: none; }
+nav :is(#track, #full)[hidden] { display: none; }
+@media (hover: hover) { #track:is(:hover, :focus-visible)::before { content: "下一首 · "; } }
 
 /* 相邻链接共享同一块 hover 背景，在两者之间平移而不是各自闪现 */
 .fill {
@@ -222,7 +244,7 @@ nav #track[hidden] { display: none; }
   #hour { width: 64px; }
   #hour::-webkit-slider-thumb { width: 8px; height: 8px; margin-top: -3.5px; box-shadow: 0 0 8px 1px rgb(255 226 190 / .7); }
   #hour::-moz-range-thumb { width: 8px; height: 8px; }
-  #hint { font-size: 11px; }
+  #hint, .mix { font-size: 11px; }
   #sound { gap: 2.5px; }
   #sound i { width: 1.5px; height: 10px; }
   nav #track { font-size: 11px; }
