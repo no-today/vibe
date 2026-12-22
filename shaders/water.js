@@ -4,10 +4,12 @@ const { HEAD, VIEW, NOISE2, SHADE } = GLSL;
 
 const scene = HEAD + VIEW + NOISE2 + SHADE + `
 in vec2 vUv; out vec4 o;
-uniform sampler2D uSky,uMesh,uMirror;
+uniform sampler2D uSky,uMirror; uniform highp sampler2DArray uMesh; uniform float uSkyLo;   // uMesh：模型按横带分层；uSkyLo：天空缓冲裁掉的行数
 uniform vec3 uCam,uS,uL,uSunCol,uLCol,uC0,uC1,uC2,uC3; uniform float uTime,uSunVis,uRefMax,uStars,uHour,uDusk,uNoon,uFlow,uMirrorH; uniform vec2 uGirl; uniform vec3 uRain;
 uniform vec4 uRip[14], uFw[4]; uniform int uRips;   // uRips：还没散尽的涟漪排到第几个
 
+vec4 skyAt(vec2 uv){ return texture(uSky, vec2(uv.x, (uv.y*uRes.y-uSkyLo)/(uRes.y-uSkyLo))); }
+vec4 meshAt(ivec2 p){ int h = textureSize(uMesh,0).y; return texelFetch(uMesh, ivec3(p.x, p.y%h, p.y/h), 0); }
 vec2 wave(vec2 p){
   // 几组方向各异的小涌浪叠加，直接给出斜率。不用格点噪声：它在格点处斜率归零，会把倒影掰成一节节折线
   float w = vn(p*.11+uTime*.02)*5.;                      // 缓慢的相位扰动，打散重复感
@@ -80,7 +82,7 @@ void main(){
   vec2 ndc = vUv*2.-1., pl = toPlane(ndc);
   float px = refPx();
   vec3 col; float sunk = 0.;
-  if (pl.y >= 0.) col = texture(uSky,vUv).rgb;
+  if (pl.y >= 0.) col = skyAt(vUv).rgb;
   else {
     float t = uCam.y/max(-pl.y,1e-4);
     vec2 p = vec2(uCam.x+pl.x*t, t);
@@ -134,14 +136,14 @@ void main(){
     for (int i = 0; i < 9; i++){
       float k = (float(i)+h21(gl_FragCoord.xy)-.5)/9., wk = 1.-.75*k;
       vec2 at = mu+vec2(0.,max(k,0.)*(.004+.030*gz*gz));
-      vec4 s4 = calm > .01 ? texelFetch(uSky,ivec2(clamp(at,0.,.9999)*uRes),0) : texture(uSky,at); vec3 s = s4.rgb*(1.-s4.a*calm); wk *= 1.-.995*calm*smoothstep(.02,.22,s4.a);
+      vec4 s4 = calm > .01 ? texelFetch(uSky,ivec2(clamp(at,0.,.9999)*uRes-vec2(0.,uSkyLo)),0) : skyAt(at); vec3 s = s4.rgb*(1.-s4.a*calm); wk *= 1.-.995*calm*smoothstep(.02,.22,s4.a);
       // 按亮度整体压，避免单个通道被截断而偏色；近处的星点不会拖成划痕
       s *= min(1., lim/max(max(s.r,max(s.g,s.b)),1e-4));
       sk += s*wk; ws += wk;
     }
     sk /= ws;
     if (calm > .01){ // 再单独放回极少数星星：不拖影的一点，偶尔亮一下
-      vec4 s4 = texture(uSky,mu); vec3 s = s4.rgb*s4.a;
+      vec4 s4 = skyAt(mu); vec3 s = s4.rgb*s4.a;
       float tw = smoothstep(.60,.85,vn(ndc*vec2(uAspect,1.)*9.+vec2(uTime*.22,-uTime*.15)));
       sk += s/(1.+max(s.r,max(s.g,s.b))*2.)*tw*calm*.6;
     }
@@ -198,7 +200,7 @@ void main(){
       col = mix(col, uC0*.99, dawn*min(exp(pl.y*(46.-28.*n))*(.50+.42*n),.8));
     }
   }
-  vec4 me = texture(uMesh,vUv)*(1.-sunk);
+  vec4 me = meshAt(ivec2(gl_FragCoord.xy))*(1.-sunk);
   col = col*(1.-me.a)+me.rgb;
   if (uRain.x > .002){                           // 暗处看见的是亮丝，衬着白云时雨丝反而略暗
     float a = streaks(pl, px)*uRain.x, l = min(dot(col,vec3(.3,.5,.2)),1.);

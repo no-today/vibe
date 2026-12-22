@@ -23,7 +23,7 @@ const { clamp, smooth } = Ease, { BOX } = Clouds;
   nav.addEventListener('pointerleave', () => fill.classList.remove('on'));
 }
 
-const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' });
 if (!gl || !gl.getExtension('EXT_color_buffer_float')) { root.classList.add('fallback'); return; }
 gl.getExtension('OES_texture_float_linear');
 
@@ -49,7 +49,9 @@ function resize() {
   const old = R;
   canvas.width = w; canvas.height = h;
   // 像素够密时多重采样 2 次就看不出锯齿；水里的倒影本来就柔，小一号也看不出
-  R = buffers(w, h, Math.min(.8, Math.sqrt((touch ? 7.5e5 : 1.9e6) * quality / (w * h))), h > 900 ? .6 : 1, Math.min(maxSamples, h > 1500 && !touch ? 2 : 4)); V = lens(w, h);
+  V = lens(w, h);
+  const lo = Math.max(0, Math.floor((V.uHy * .5 + .5) * h) - 4);   // 地平线以下没有天空，只多留几行给双线性取样
+  R = buffers(w, h, lo, Math.min(.8, Math.sqrt((touch ? 7.5e5 : 1.9e6) * quality / (w * h))), h > 900 ? .6 : 1, Math.min(maxSamples, h > 1500 && !touch ? 2 : 4));
   if (old) { if (keep && !old.fresh && Math.abs(old.w / old.h / (w / h) - 1) < .01) keep(old); old.free(); }
 }
 
@@ -212,22 +214,28 @@ async function start() {
   let rz = 0; new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(resize); }).observe(canvas);
   resize();
 
-  let last = now(), frame = 0, win = { from: 0, sum: 0, n: 0 }, trial = null, settled = false, easy = 0, patience = 45, cloudSet, lastDrift = 0;
+  let last = now(), frame = 0, win = { from: 0, sum: 0, n: 0 }, trial = null, settled = false, easy = 0, patience = 45, cloudSet;
+  let part = 0, parts = 2, sets = 0, lastDrift = 0;   // 云分 parts 帧拼成一张，这帧画第 part 份；sets：第几张；lastDrift：历史画面那一张飘到了哪里
   if (!reduced && !tour && !Number.isFinite(param)) { hour = goal = LAND - 3.85; intro = { t: 0, from: LAND - 3.85, to: LAND }; }
 
   keep = (old) => { for (const t of [R.c0, R.c1]) pass(P.copy, t, { uTex: old.c0.tex }); R.fresh = false; };
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; win = { from: now() + 1, sum: 0, n: 0 }; trial = null; easy = 0; });
 
+  // 模型逐条横带画进共用的多重采样缓冲；倒影矮，一条就装得下
   function drawMesh(to, flip, common) {
-    const ms = R.ms[flip > 0 ? 0 : 1];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, ms); const vh = flip > 0 ? to.h : to.h / MIRROR;      // 视口照整幅画面算，超出缓冲的部分自然裁掉
-    gl.viewport(0, 0, to.w, vh);
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-    use(P.mesh, common, { uSign: signs, uFlip: flip, uRes: [to.w, vh] }); gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+    const vh = flip > 0 ? R.h : to.h / MIRROR;               // 视口照整幅画面算，超出缓冲的部分自然裁掉
+    use(P.mesh, common, { uSign: signs, uFlip: flip, uRes: [to.w, vh] }); gl.bindVertexArray(mesh.vao);
+    gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
+    (to.fbs || [to.fb]).forEach((fb, i) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, R.ms); gl.viewport(0, -i * to.h, to.w, vh);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
+      gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
+    });
     gl.disable(gl.DEPTH_TEST);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.fb);
-    gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
   }
 
   // 云分 8 条竖带，pick 决定这次画哪几条
@@ -257,12 +265,12 @@ async function start() {
     return { common, gm: { ...common, uTrainX: -half + tt * 17 + V.baseX, uPerch: Birds.uPerch, uPose: Birds.uPose, uTilt: Birds.uTilt, uSway: WireSway.u, uGull: Gulls.uGull, uShe: Her.v }, D, sunUv, edge, drift, X, half };
   }
   // 从天空到成片
-  function image({ common, gm, D, sunUv, edge }, seed) {
-    pass(P.sky, R.sky, common, { uClouds: R.c0.tex });
+  function image({ common, gm, D, sunUv, edge }, seed, skyDue) {
+    if (skyDue) pass(P.sky, R.sky, common, { uClouds: R.c0.tex });
 
     drawMesh(R.mesh, 1, gm); drawMesh(R.mirror, -1, gm);
     let rips = 14; while (rips && !(ripples[rips * 4 - 1] > 0 && common.uTime - ripples[rips * 4 - 2] <= 5)) rips--;
-    pass(P.scene, R.scene, common, { uSky: R.sky.tex, uMesh: R.mesh.tex, uMirror: R.mirror.tex, uMirrorH: MIRROR, uRip: ripples, uRips: rips });
+    pass(P.scene, R.scene, common, { uSky: R.sky.tex, uSkyLo: R.sky.lo, uMesh: R.mesh.tex, uMirror: R.mirror.tex, uMirrorH: MIRROR, uRip: ripples, uRips: rips });
 
     R.mips.forEach((m, i) => { const s = i ? R.mips[i - 1] : R.scene; pass(P.down, m, { uTex: s.tex, uPx: i ? [1 / s.w, 1 / s.h] : [.25 / m.w, .25 / m.h], uFirst: i ? 0 : 1 }); });
     const flare = D.sunVis * edge * smooth(.75, .2, D.sun[1]) * smooth(-.03, .03, D.sun[1]);
@@ -354,18 +362,24 @@ async function start() {
     if (time > trainAt + (V.uAspect * V.uF * 92 + 88) / 17) trainAt = time + (D.h > 23.2 || D.h < 5 ? 110 + Math.random() * 160 : 45 + Math.random() * 100) * (1 + 1.5 * rare);
     const shot = view(time, D), { common, gm, drift, X } = shot;
 
-    // 云最贵：每帧只算交错的一半竖条，两帧拼成一张再与历史混合，负载均匀、不卡顿
-    const moving = rate > .12, half2 = frame & 1;
-    if (R.fresh || !half2) { const dx = (drift - lastDrift) / (18 * X) * .5; lastDrift = drift; cloudSet = { ...common, uDx: R.fresh ? 0 : dx, uFrame: (frame >> 1) % 1024, uJit: [((frame >> 1) * .7549 % 1) - .5, ((frame >> 1) * .5698 % 1) - .5], uBlend: R.fresh ? 1 : moving ? .42 : .10 }; }
-    const fresh = R.fresh;
-    cloud(cloudSet, (k) => fresh || (k & 1) === half2);
-    if (fresh || half2) { [R.c0, R.c1] = [R.c1, R.c0]; R.fresh = false; }
+    // 云最贵：分几帧拼成一张再与历史混合，负载均匀、不卡顿。60 帧时拼 4 帧，30 帧或拨动时间时拼 2 帧，云每秒至少更新 15 次
+    const moving = rate > .12, fresh = R.fresh;
+    if (moving && parts > 2) part = 0;                       // 刚开始拨动：手头这张作废，立刻跟手
+    if (fresh || !part) {
+      part = 0; parts = moving || calm || easy ? 2 : 4; sets++;
+      cloudSet = { ...common, drift, uDx: fresh ? 0 : (drift - lastDrift) / (18 * X) * .5, uFrame: sets % 1024, uJit: [(sets * .7549 % 1) - .5, (sets * .5698 % 1) - .5], uBlend: fresh ? 1 : moving ? .42 : .10 };
+    }
+    cloud(cloudSet, (k) => fresh || k % parts === part);
+    if (fresh || ++part === parts) { [R.c0, R.c1] = [R.c1, R.c0]; R.fresh = false; part = 0; lastDrift = cloudSet.drift; }
+    // 天空隔帧画，与换上新云的那帧对齐；有快的东西时逐帧画
+    const since = (list, sec) => D.night > .05 && list.some((v, i) => i % 4 === 2 && time - v < sec);
+    const skyDue = !R.drawn || fresh || part % 2 === 0 || moving || drag || intro || tour || common.uRain[0] > .001 || common.uRain[1] > .001 || since(meteors, 1.6) || since(fireworks, 4.2);
     passing = Math.abs(gm.uTrainX + 20.3 - V.baseX) < shot.half || fireworks.some((v, i) => i % 4 === 2 && time - v < 5 && time > v - 1) || common.uRain[0] > .01;
     { const gx = camX() + (common.uGirl[0] - camX()) * 45.4 / GIRL_Z, t = gm.uTrainX; Her.update(time, dt, t + 41.2 - gx, t - gx, t + 20.3 - common.uGirl[0]); }   // 以画面上车身与她重合为准
     const mid = gm.uTrainX + 20.3 - V.baseX;                  // 列车中点离镜头轴的距离
     WireSway.now = time; Birds.update(time, D.h, mid + 20.3, common.uRain[0]); Gulls.update(dt, D.h, V.baseX, X);
     SkyAudio.tick({ hour: D.h, dial, train: mid / (X * 46), near: smooth(shot.half * 1.1, 8, Math.abs(mid)), rain: common.uRain[0] });
-    image(shot, frame % 64); R.drawn = true;
+    image(shot, frame % 64, skyDue); R.drawn = true;
     if (frame === 3) { if (tour) tour.from = n + 2;   // 等淡入结束再走，片头有两秒静止画面好剪
       root.classList.add('ready'); wake(); SkyAudio.auto(); }
   }

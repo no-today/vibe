@@ -16,7 +16,7 @@ function finish(p) {
   let unit = 0;
   for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
     const { name, type } = gl.getActiveUniform(p, i), key = name.replace('[0]', ''), loc = gl.getUniformLocation(p, name);
-    const tex = type === gl.SAMPLER_2D ? gl.TEXTURE_2D : type === gl.SAMPLER_3D ? gl.TEXTURE_3D : 0;
+    const tex = type === gl.SAMPLER_2D ? gl.TEXTURE_2D : type === gl.SAMPLER_3D ? gl.TEXTURE_3D : type === gl.SAMPLER_2D_ARRAY ? gl.TEXTURE_2D_ARRAY : 0;
     if (tex) {
       const k = unit++;
       p.u[key] = (v) => { gl.uniform1i(loc, k); gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(tex, v); };
@@ -41,6 +41,16 @@ function target(w, h) {
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   return { tex, fb, w, h, free() { gl.deleteTexture(tex); gl.deleteFramebuffer(fb); } };
 }
+// 整幅画面切成 n 条横带，一层存一条，自下而上
+function layers(w, h, n) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA16F, w, h, n); texParams(gl.TEXTURE_2D_ARRAY, gl.LINEAR, gl.CLAMP_TO_EDGE);
+  const fbs = Array.from({ length: n }, (_, i) => {
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, i); return fb;
+  });
+  return { tex, fbs, w, h, free() { gl.deleteTexture(tex); fbs.forEach((fb) => gl.deleteFramebuffer(fb)); } };
+}
 const emptyVao = gl.createVertexArray();
 // 整屏画一遍。会盖掉全部旧内容，先声明作废，显卡就不必把它搬进来
 function pass(p, to, ...sets) {
@@ -54,7 +64,8 @@ function add(p, to, ...sets) {
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); fill(p, to, sets); gl.disable(gl.BLEND);
 }
 function fill(p, to, sets) {
-  gl.viewport(0, 0, to ? to.w : canvas.width, to ? to.h : canvas.height);
+  const lo = to?.lo || 0;                       // 缓冲裁掉了底下 lo 行：视口仍按整幅算，坐标不变
+  gl.viewport(0, -lo, to ? to.w : canvas.width, to ? to.h + lo : canvas.height);
   use(p, ...sets); gl.bindVertexArray(emptyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 // 把一张二维画布传上去，带缩小用的多级纹理
@@ -86,24 +97,24 @@ function upload({ data, index }) {
 /* ---------- 各级缓冲 ---------- */
 const maxSamples = Math.min(4, (gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || [0])[0] || 0);
 const MIRROR = .36;                             // 倒影只出现在地平线以下，缓冲只留这么高
-// cs 云的比例，mk 水中倒影的比例，ns 多重采样数
-function buffers(w, h, cs, mk, ns) {
+// lo 天空缓冲裁掉的行数，cs 云的比例，mk 水中倒影的比例，ns 多重采样数
+function buffers(w, h, lo, cs, mk, ns) {
   const bk = Math.min(1, Math.sqrt(2.9e6 * h / w) / h);       // 泛光按参考分辨率算就够
   const T = (k) => target(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)));
-  const R = { w, h, sky: T(1), scene: T(1), mesh: T(1), mirror: target(Math.max(2, Math.round(w * mk)), Math.max(2, Math.ceil(h * mk * MIRROR))), c0: T(cs), c1: T(cs), rays: T(.25), mips: [.25, .125, .0625, .03125, .015625].map((k) => T(k * bk)), fresh: true };
+  const R = { w, h, sky: Object.assign(target(w, h - lo), { lo }), scene: T(1), mirror: target(Math.max(2, Math.round(w * mk)), Math.max(2, Math.ceil(h * mk * MIRROR))), c0: T(cs), c1: T(cs), rays: T(.25), mips: [.25, .125, .0625, .03125, .015625].map((k) => T(k * bk)), fresh: true };
   R.ups = R.mips.slice(0, -1).map((m) => target(m.w, m.h));
-  R.rb = []; R.ms = [R.mesh, R.mirror].map((to) => {            // 各配一块同尺寸的多重采样缓冲，整块解析最省带宽
-    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    for (const [f, at] of [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
-      const b = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, b);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, ns, f, to.w, to.h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, b); R.rb.push(b);
-    }
-    return fb;
+  // 多重采样缓冲最占显存：只留一条横带高，模型分几条画、倒影也用它，画完一条就解析进各自的纹理
+  const band = Math.max(Math.ceil(h / 4), R.mirror.h);
+  R.mesh = layers(w, band, Math.ceil(h / band));
+  R.ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, R.ms);
+  R.rb = [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].map(([f, at]) => {
+    const b = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, ns, f, w, band);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, b); return b;
   });
   R.free = () => {
     [R.sky, R.scene, R.mesh, R.mirror, R.c0, R.c1, R.rays, ...R.mips, ...R.ups].forEach((t) => t.free());
-    R.ms.forEach((f) => gl.deleteFramebuffer(f)); R.rb.forEach((b) => gl.deleteRenderbuffer(b));
+    gl.deleteFramebuffer(R.ms); R.rb.forEach((b) => gl.deleteRenderbuffer(b));
   };
   return R;
 }
