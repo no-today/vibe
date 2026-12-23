@@ -55,6 +55,15 @@ function resize() {
   if (old) { if (keep && !old.fresh && Math.abs(old.w / old.h / (w / h) - 1) < .01) keep(old); old.free(); }
 }
 
+// 广色域屏用 P3 画布，普通屏用 sRGB：让浏览器把 P3 换算回去，日落的高光会被截成一片。窗口拖到另一块屏上时跟着换
+const p3 = matchMedia('(color-gamut: p3)'); let wide = 0;
+function gamut() {
+  if (!('drawingBufferColorSpace' in gl)) return;
+  gl.drawingBufferColorSpace = p3.matches ? 'display-p3' : 'srgb'; wide = +(gl.drawingBufferColorSpace === 'display-p3');
+  if (R) R.drawn = false;      // 换色彩空间会清空画布，下一帧必须画
+}
+gamut(); p3.addEventListener('change', gamut);
+
 /* ---------- 时间：拖动、惯性、自然流逝 ---------- */
 const param = parseFloat(new URLSearchParams(location.search).get('t'));
 const localHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
@@ -284,7 +293,7 @@ async function start() {
       pass(P.up, R.ups[i], { uTex: s.tex, uPx: [.5 / s.w, .5 / s.h] });
       add(P.up, R.ups[i], { uTex: R.mips[i].tex, uPx: [.5 / R.mips[i].w, .5 / R.mips[i].h] });
     }
-    pass(P.final, null, common, { uScene: R.scene.tex, uBloom: R.ups[0].tex, uRays: R.rays.tex, uClouds: R.c0.tex, uSunUv: sunUv, uFlare: flare, uExp: 1.04, uFrameSeed: reduced ? 0 : seed });
+    pass(P.final, null, common, { uScene: R.scene.tex, uBloom: R.ups[0].tex, uRays: R.rays.tex, uClouds: R.c0.tex, uSunUv: sunUv, uFlare: flare, uExp: 1.04, uWide: wide, uFrameSeed: reduced ? 0 : seed });
   }
 
   // F 进出全屏，全屏时不让屏幕自己熄灭

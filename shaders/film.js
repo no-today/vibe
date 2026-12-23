@@ -41,9 +41,15 @@ void main(){
 const final = HEAD + HASH2 + `
 in vec2 vUv; out vec4 o;
 uniform sampler2D uScene,uBloom,uRays,uClouds; uniform vec2 uRes,uSunUv; uniform vec3 uSunCol;
-uniform float uTime,uFlare,uExp,uAspect,uFrameSeed;
+uniform float uTime,uFlare,uExp,uAspect,uFrameSeed,uNoon,uWide;   // uWide：画布是不是 P3 广色域
+const vec3 LUM = vec3(.2126,.7152,.0722);
 vec3 shoulder(vec3 x){ // .72 以下保持原色，高光柔和收进 1
   vec3 k = max(x-.72,0.); return min(x,.72)+.28*(1.-exp(-k/.28*.8));
+}
+// 逐通道压，橙会很快偏成黄再到白；按最亮的通道整体压，色相不变，但太阳会化进天色里。所以刚过亮的留住色相，越亮越往白走。正午不留：白云要白
+vec3 film(vec3 x){
+  float m = max(max(x.r,max(x.g,x.b)),1e-4);
+  return mix(shoulder(x), x*(shoulder(vec3(m)).r/m), .75*(1.-uNoon)*smoothstep(3.2,.9,m));
 }
 void main(){
   vec2 q = vUv-.5;
@@ -53,7 +59,9 @@ void main(){
     c = clamp(c+(c-(n+s+l+r)*.25)*.45, min(c,min(min(n,s),min(l,r))), max(c,max(max(n,s),max(l,r))));
   }
   vec3 b = texture(uBloom,vUv).rgb;
-  c += b*.42+texture(uRays,vUv).rgb*uFlare*1.25;
+  // 日头低的时候满屏都是光：暗的东西少吃一些，电杆、列车和远山才留得住剪影
+  float dark = 1.-smoothstep(.03,.55,dot(c,LUM));
+  c += (b*.42+texture(uRays,vUv).rgb*uFlare*1.0)*(1.-.72*dark*min(uFlare*1.5,1.));
   if (uFlare > .01 && abs(vUv.y-uSunUv.y) < .09){            // 再远，拉丝已经弱到看不见
     float occ = 0.;
     for (int i = 0; i < 6; i++){ float a = float(i)*1.047; occ += 1.-texture(uClouds,uSunUv+vec2(cos(a),sin(a)*uAspect)*.006).a; }
@@ -63,9 +71,11 @@ void main(){
     c += uSunCol*occ*.20*exp(-abs(s.y)*130.)*exp(-abs(s.x)*2.2);
   }
   c *= uExp*(1.-dot(q,q)*.42);
-  c = shoulder(c);
-  float l = dot(c,vec3(.2126,.7152,.0722));
-  c = max(mix(vec3(l),c,1.12),0.);
+  // 先提饱和度再压高光，反过来会把刚收好的高光又顶出去
+  c = mix(vec3(dot(c,LUM)),c,1.12);
+  // 换成 P3 的坐标：sRGB 装得下的颜色不变，提饱和度后冒出边界的那些不再被截掉
+  if (uWide > .5) c = mat3(.8224621,.0331941,.0170827, .1775380,.9668058,.0723974, 0.,0.,.9105199)*c;
+  c = max(film(c),0.);
   c = mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
   c += (h21(gl_FragCoord.xy+uFrameSeed*17.)-.5)*.014;
   o = vec4(c,1.);
