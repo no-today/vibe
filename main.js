@@ -229,7 +229,11 @@ async function start() {
     (to.fbs || [to.fb]).forEach((fb, i) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, R.ms); gl.viewport(0, -i * to.h, to.w, vh);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+      gl.drawElements(gl.TRIANGLES, mesh.solid, gl.UNSIGNED_INT, 0);
+      // 电线只有一两个像素粗，多重采样救不了：边缘自己算覆盖率，叠在画好的实体上
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.drawElements(gl.TRIANGLES, mesh.thin, gl.UNSIGNED_INT, mesh.solid * 4);
+      gl.disable(gl.BLEND); gl.depthMask(true);
       gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
       gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);

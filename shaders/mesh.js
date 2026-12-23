@@ -80,7 +80,8 @@ void main(){
     vec4 b = proj(p+normalize(aN)*.1); vec4 a = gl_Position;
     vec2 d = normalize((b.xy/b.w-a.xy/a.w)*uRes+1e-6);
     float w = max(1.1*max(uRes.y/sqrt(2.9e6/uAspect),.7), .015*length(aN)/(a.w*uF)*uRes.y);   // aN 的长度就是线的粗细
-    gl_Position.xy += vec2(-d.y,d.x)*sign(aM-11.)*w/uRes*a.w;
+    vL = vec3((w*.5+1.)*sign(aM-11.), w*.5, 0.);         // 到线心的距离与半宽，单位是像素；两侧各多留一像素给边缘淡出
+    gl_Position.xy += vec2(-d.y,d.x)*vL.x*2./uRes*a.w;
     vN = vec3(0,1,0);
   }
 }`;
@@ -294,7 +295,7 @@ void main(){
   if (is(3.) || is(3.4)) f *= .25;                         // 走行部保持深色剪影，不被雾色洗淡
   if (her) f = .10;                                        // 空气透视给得比实际距离重，深色才不会从景里跳出来
   c = mix(c, uFog, f)+glow*(1.-f*.5);
-  o = vec4(c,1.)*(uFlip < 0. && vM > 9. ? .30 : 1.);   // 电线太细，水波一推就成折线，倒影里只留一点影子
+  o = vec4(c,1.); if (vM > 9.) o *= clamp(vL.y+.5-abs(vL.x),0.,1.)*(uFlip < 0. ? .30 : 1.);   // 电线太细，水波一推就成折线，倒影里只留一点影子
 }`;
 
 Object.assign(SHADERS, { meshV, meshF });

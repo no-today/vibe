@@ -5,7 +5,7 @@ const { clamp, smooth } = Ease;
 const PERCH = [[0, .105, 1, 1.0], [0, .121, -1, .94], [0, .150, 1, 1.06], [0, .205, 1, .96], [0, .222, -1, 1.04], [1, .118, -1, 1.0], [1, .188, 1, 1.05]];
 const GULLS = 9;   // 海鸥的只数，shaders/mesh.js 里 uGull 的长度是它的两倍
 function buildMesh() {
-  const v = [];
+  const v = [], thin = [];                      // thin：电线，排在索引的最后一段，画完实体再单独叠上去
   const tri = (a, b, c, na, nb, nc, m) => v.push(...a, ...na, m, ...b, ...nb, m, ...c, ...nc, m);
   const box = (x0, y0, z0, x1, y1, z1, m) => {
     const P = (i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0];
@@ -39,10 +39,11 @@ function buildMesh() {
   const squash = (k, cz = 0) => (x, y, z) => [x, y, z * k + cz];
   const wire = (a, b, sag, r = 1, f = 0) => {
     const N = 32, at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+    // 法线的位置存切线，长度是粗细；相邻两段在接头处共用同一个切线，边缘才接得上
+    const along = (t) => { const d = [b[0] - a[0], b[1] - a[1] - sag * 4 * (1 - 2 * t), b[2] - a[2]], l = Math.hypot(...d); return d.map((x) => x / l * r); };
     for (let i = 0; i < N; i++) {
-      const p = at(i / N), q = at((i + 1) / N); if (p[2] < 1) continue;
-      const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d), n = d.map((x) => x / l * r);
-      for (const [c, m] of [[p, 10], [p, 12], [q, 12], [p, 10], [q, 12], [q, 10]]) v.push(...c, ...n, m + f);
+      const p = at(i / N), q = at((i + 1) / N), n = along(i / N), k = along((i + 1) / N); if (p[2] < 1) continue;
+      for (const [c, d, m] of [[p, n, 10], [p, n, 12], [q, k, 12], [p, n, 10], [q, k, 12], [q, k, 10]]) thin.push(...c, ...d, m + f);
     }
   };
   const curve = (pts, r, m) => { for (let i = 0; i + 1 < pts.length; i++) tube(pts[i], pts[i + 1], r, r, m); };
@@ -249,6 +250,7 @@ function buildMesh() {
   // 前照灯光束的底板，着色器里画成柔光
   for (const [x, y] of [[39, 0], [56, 0], [56, 3.6], [39, 0], [56, 3.6], [39, 3.6]]) v.push(x, y, Z, 0, 0, -1, 4.4);
   // 相邻三角形共用的顶点只留一份，显卡就不必反复算同一个点
+  const solid = v.length / 7; for (const x of thin) v.push(x);
   const raw = new Float32Array(v), bits = new Uint32Array(raw.buffer), n = raw.length / 7, index = new Uint32Array(n), pack = new Uint32Array(raw.length);
   const slots = new Int32Array(1 << 20).fill(-1); let used = 0;
   for (let i = 0; i < n; i++) {
@@ -261,7 +263,7 @@ function buildMesh() {
   }
   // 停鸟的两根线，与上面 wire 同一条抛物线：低压最右一根、通信吊线
   const perch = [[.70, H - 1.59, .55, 1, -.19], [.30, 5.30, .50, .6, 0]].map(([dx, y, sag, r, dz]) => (t) => [pole(0)[0] + dx + (pole(1)[0] - pole(0)[0]) * t, y - sag * 4 * t * (1 - t) + .010 * r, pole(0)[1] + dz + 24 * t]);
-  return { data: pack.subarray(0, used * 7), index, perch };
+  return { data: pack.subarray(0, used * 7), index, solid, perch };
 }
 return { PERCH, GULLS, buildMesh };
 })();

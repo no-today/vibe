@@ -86,12 +86,12 @@ function bake3D(p, [w, h, d], fmt, wrap, set) {
   gl.deleteFramebuffer(fb);
   return tex;
 }
-function upload({ data, index }) {
+function upload({ data, index, solid }) {
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
   [[0, 3, 0], [1, 3, 12], [2, 1, 24]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 28, o); });
-  return { vao, count: index.length };
+  return { vao, solid, thin: index.length - solid };
 }
 
 /* ---------- 各级缓冲 ---------- */
