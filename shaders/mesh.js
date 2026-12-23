@@ -109,7 +109,7 @@ vec3 cabin(float x, float y, vec3 v){
   return c;
 }
 void main(){
-  if (vP.y < -.07) discard;
+  if (vP.y < (is(5.) ? -.055+.075*nz(vec2(vP.x*4.5,2.)) : -.07)) discard;   // 路基的水线高高低低，不是一条直线
   if (is(4.4)){                                            // 前照灯的光束：alpha 为 0，合成时就是加光
     float q = vL.x-40.7, d = vL.y-1.66, a = max(q,0.), w = .13+.085*a;
     float b = exp(-a*.20)*exp(-d*d/(w*w))*smoothstep(-.02,.25,q)*.52+.38*exp(-length(vec2(q,d))*2.6);
@@ -133,7 +133,13 @@ void main(){
         : vM < 6.55 ? vec3(.72,.60,.42) : vM < 6.65 ? vec3(.075,.095,.17) : vec3(.34,.24,.17);
     if (is(6.2)) alb *= (.58+.42*smoothstep(.25,1.,dot(n,v)))*(1.-.45*smoothstep(.66,.77,vL.y)*step(vL.y,.775));   // 褶子侧过去的面暗一些，逆光里也分得出布的起伏；荷叶边底下压一道影
   }
-  else if (is(5.)) alb = vec3(.16,.14,.135)*(.65+.7*h21(floor(vP.xz*vec2(5.,7.)+vP.y*9.)));   // 道砟
+  else if (is(5.)){                                        // 道砟：视线很平，石子沿进深方向拉长一倍多、横向按视角排，看上去才是圆的
+    vec2 q = vec2(vP.x/vP.z*500., vP.z*4.6); float fine = smoothstep(.085,.040,abs(dFdx(vP.x))), id = h21(floor(q*.9+3.));
+    float lump = nz(q)-nz(q+vec2(-.45,.55)), grit = nz(q*2.1+7.)-.5;
+    alb = mix(vec3(.150,.138,.135), vec3(.190,.155,.128), nz(vec2(vP.x*.9,vP.z*1.7)));      // 灰石里掺着染了锈的褐石
+    alb *= 1.+fine*(lump*1.5+grit*.55+.75*smoothstep(.90,.97,id));                          // 偶尔一颗浅色的
+    alb *= mix(.45,1.,smoothstep(-.02,.07,vP.y+.05*nz(vec2(vP.x*2.3,1.))));                 // 水线以上一截是湿的
+  }
   else if (is(5.1)) alb = vec3(.13,.095,.075);             // 枕木
   else if (is(5.2)){ alb = vec3(.36,.27,.23); gloss = .6; } // 钢轨
   else if (is(2.)){                                        // 车体，参照国铁 KiHa 40
