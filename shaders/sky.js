@@ -89,6 +89,11 @@ vec3 stars(vec2 p, float px, float rich){
   }
   return c;
 }
+// 山脊上的一排树：圆的是阔叶树，尖的是杉树；返回 0 到 1 的高度
+float crowns(float x){
+  float i = floor(x), u = abs(fract(x)-.5)*2., h = h21(vec2(i,3.)), cedar = step(.62,h21(vec2(i,8.)));
+  return (.30+.70*h)*mix(sqrt(max(1.-u*u,0.)), max(1.-u*1.15,0.)*1.25, cedar);
+}
 void main(){
   vec2 ndc = vUv*2.-1., pl = toPlane(ndc);
   float px1 = 2.*uF/uRes.y;
@@ -180,10 +185,17 @@ void main(){
 
   // 远山与山脚的灯火
   float az = pl.x; vec3 air = mix(uC0, mix(uC1,uC2,.45)*.86, .72*max(uDusk,dawn));   // 早晚的远山融进身后那片粉紫，而不是地平线的亮橙
-  float top = 0.;                                // 三道山脊里最高的一道，灯火要用
-  for (int k = 0; k < 3 && pl.y < .09; k++){      // 山脊最高也到不了 .09
-    float fk = float(k);
-    float rh = (fbm(vec2(az*(2.2+fk*1.5)+fk*13.7, fk))-.28)*(.105-fk*.026)+.006; top = max(top, rh);
+  float top = 0., ridge[4];                      // top：三道山脊里最高的一道，灯火要用
+  float leaf = smoothstep(.0016,.0008,px1);       // 像素太大时分不出树冠：细的淡出，粗的压低，免得山脊变成一排齿
+  if (pl.y < .09) for (int k = 0; k < 3; k++){    // 山脊最高也到不了 .09
+    float fk = float(k), wood = smoothstep(.25,.75,vn(vec2(az*11.+fk*4.,fk+20.))*.6+vn(vec2(az*37.+fk*9.,fk+40.))*.4);   // 林子有密有疏
+    ridge[k] = (fbm(vec2(az*(2.2+fk*1.5)+fk*13.7, fk))-.28)*(.105-fk*.026)+.006;
+    ridge[k] += (crowns(az*(170.-fk*25.)+fk*7.)*.0013*(.4+.6*leaf)+crowns(az*(390.-fk*60.)+fk*5.)*.0009*leaf)*(.15+1.05*wood)*(.30+.42*fk);   // 越近的山，树看得越清楚
+    top = max(top, ridge[k]);
+  }
+  ridge[3] = 0.;
+  for (int k = 0; k < 3 && pl.y < .09; k++){
+    float fk = float(k), rh = ridge[k];
     float m = smoothstep(px1, -px1, pl.y-rh);
     if (m <= 0.) continue;
     float y = max(pl.y,0.), dp = max(rh-y,0.);
@@ -192,13 +204,21 @@ void main(){
     float shade = uNoon*smoothstep(.46,.66,vn(vec2(az*3.4+fk*2.3-uFlow*.012,fk*5.+y*9.)));   // 云影爬过山坡
     float sh = (vn(sp)-vn(sp+vec2(.42,.12)))*1.5 + (vn(sp*2.3)-vn(sp*2.3+vec2(.45,.12)))*.8;
     sh *= clamp((az-uS.x)*5., -1., 1.);          // 太阳正下方是纯逆光，不分左右坡
+    // 山坡上的林子：一团团树冠左上亮、右下暗；人工杉林是一块块更深的斑
+    vec2 tq = vec2(az*(250.-fk*40.)+fk*3., y*(330.-fk*50.)); tq.x += .5*step(.5,fract(tq.y*.5));   // 隔行错开，免得连成斜纹
+    float leaves = ((vn(tq)-vn(tq+vec2(-.15,.60)))+(vn(tq.yx*1.7+9.)-.5)*.5)*leaf*(.45+.55*uDay);
+    float grove = smoothstep(.50,.60,vn(vec2(az*19.+fk*6.,dp*85.+az*7.)))*smoothstep(0.,.004,dp);
     float far = (.62-fk*.23)*(1.-.34*uNoon);     // 白天空气通透，远山留住自己的蓝
     vec3 rc = mix(uRidge, air, far);
     rc *= 1. + clamp(sh,-.7,.7)*(1.-far)*(.12+.26*uDay);
+    rc *= 1. + (leaves*.34-grove*.20)*(1.-far)*(.55+.45*uDay);
     rc *= 1.-shade*vec3(.30,.24,.14);
     rc = mix(rc, air, .26*smoothstep(rh, 0., y));
     float mist = exp(-y*(150.+fk*50.))*(.45+.75*vn(vec2(az*7.+fk*5.+uFlow*.01, y*60.)));
     rc = mix(rc, uC0, min(mist,1.)*(.34+.08*uDay-.14*uNoon));
+    // 两道山之间的谷里浮着薄霭，前一道的轮廓就从后一道上分开了
+    rc = mix(rc, mix(uC0,air,.35), exp(-max(y-ridge[k+1],0.)*170.)*step(float(k),1.5)*(.24+.10*uNoon));
+    rc += uSunCol*uSunVis*(1.-uNoon)*pow(c,14.)*exp(-dp*900.)*.30;     // 太阳低时，山脊的树梢透着一线光
     col = mix(col, rc, m); twinkle *= 1.-m;
   }
   // 太阳雨：远处一道透光的雨幕；雨后是彩虹。虹的圆心在地平线下，与水里的倒影合成一个环
