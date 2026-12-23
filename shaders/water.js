@@ -5,7 +5,7 @@ const { HEAD, VIEW, NOISE2, SHADE } = GLSL;
 const scene = HEAD + VIEW + NOISE2 + SHADE + `
 in vec2 vUv; out vec4 o;
 uniform sampler2D uSky,uMirror; uniform highp sampler2DArray uMesh; uniform float uSkyLo;   // uMesh：模型按横带分层；uSkyLo：天空缓冲裁掉的行数
-uniform vec3 uCam,uS,uL,uSunCol,uLCol,uC0,uC1,uC2,uC3; uniform float uTime,uSunVis,uRefMax,uStars,uHour,uDusk,uNoon,uFlow,uMirrorH; uniform vec2 uGirl; uniform vec3 uRain;
+uniform vec3 uCam,uS,uL,uSunCol,uLCol,uC0,uC1,uC2,uC3; uniform float uTime,uSunVis,uRefMax,uStars,uHour,uNoon,uFlow,uMirrorH; uniform vec2 uGirl; uniform vec3 uRain;
 uniform vec4 uRip[14], uFw[4]; uniform int uRips;   // uRips：还没散尽的涟漪排到第几个
 
 vec4 skyAt(vec2 uv){ return texture(uSky, vec2(uv.x, (uv.y*uRes.y-uSkyLo)/(uRes.y-uSkyLo))); }
@@ -20,10 +20,10 @@ vec2 wave(vec2 p){
   s += vec2(.35,.94)*.09*cos(dot(p,vec2(4.4,11.8))+uTime*2.1-w*2.6+2.9);
   return s;
 }
-// 碎光：把水面按“横向米 × 纵向对数距离”分格，格子在屏幕上自然近大远小，每格至多一片小镜子
+// 白天的零星碎光：把水面按“横向米 × 纵向对数距离”分格，格子在屏幕上自然近大远小，每格至多一片小镜子
 float glints(vec2 p, vec2 pl, float px, vec2 slope){
   // 这片水面要倾斜多少才能把太阳送进镜头：越难，亮起的机会越小；几乎不可能时不必逐格算
-  float want = exp(-slope.x*slope.x*mix(95.,52.,uDusk)-slope.y*slope.y*mix(34.,12.,uDusk));
+  float want = exp(-slope.x*slope.x*95.-slope.y*slope.y*34.);
   if (want < 1e-4) return 0.;
   float sum = 0.;
   for (int i = 0; i < 2; i++){
@@ -32,13 +32,34 @@ float glints(vec2 p, vec2 pl, float px, vec2 slope){
     q.x += h21(vec2(id.y,k+3.))*9.; id.x = floor(q.x);          // 逐行错开，免得看出竖列
     float a = h21(id+k*17.3), b = h21(id.yx+k*5.1+31.7);
     vec2 cell = vec2(-pl.y/(1.7*(2.6+k*1.5)), -pl.y/rows);      // 一格在像平面上的大小
-    float r = fract(a*31.7+b*13.1), big = r*r*r*r;              // 白天多数细碎，偶尔一片又长又亮；日落的光路要整齐些
-    vec2 hw = max(cell*mix(vec2(.08+.22*big+.05*b,.055+.10*big), vec2(.17+.12*b,.085), uDusk), vec2(1.6,.75)*px); // 不小于一个像素，否则远处会爬
+    float r = fract(a*31.7+b*13.1), big = r*r*r*r;              // 多数细碎，偶尔一片又长又亮
+    vec2 hw = max(cell*vec2(.08+.22*big+.05*b,.055+.10*big), vec2(1.6,.75)*px); // 不小于一个像素，否则远处会爬
     vec2 d = (fract(q)-vec2(.3+.4*b,.3+.4*a))*cell/hw;
     float blink = .5+.5*sin(uTime*(1.1+2.6*b)+a*40.);
     float on = smoothstep(1.-want*.62, 1.12-want*.62, fract(a*7.7+b*3.1)*.72+blink*.28);
     float far = smoothstep(1.,3.5,cell.y/px);                   // 格子小于像素后化成均匀的亮
-    sum += mix(want*mix(.16,.30,uDusk), smoothstep(1.,.25,dot(d,d))*on*mix(.85+1.6*big,1.,uDusk), far);
+    sum += mix(want*.16, smoothstep(1.,.25,dot(d,d))*on*(.85+1.6*big), far);
+  }
+  return sum;
+}
+// 日出日落的光路，同样是一格一片小镜子，但要连成一条路：多数细碎，少数又长又亮；两头收尖、微微弯，顺着波纹成片地聚散
+float sunpath(vec2 p, vec2 pl, float px, vec2 slope){
+  float want = exp(-slope.x*slope.x*52.-slope.y*slope.y*12.);
+  if (want < 1e-4) return 0.;
+  float ly = log(p.y), sum = 0.;
+  want *= mix(.45,1.5,smoothstep(.30,.70,vn(vec2(p.x*.8+uTime*.10,ly*11.-uTime*.16))));
+  for (int i = 0; i < 3; i++){
+    float k = float(i), rows = 30.+k*19., cols = 2.2+k*1.7;
+    vec2 q = vec2(p.x*cols+k*3.7, ly*rows), id = floor(q);
+    q.x += h21(vec2(id.y,k+3.))*9.; id.x = floor(q.x);
+    float a = h21(id+k*17.3), b = h21(id.yx+k*5.1+31.7), r = fract(a*31.7+b*13.1), big = r*r*r;
+    vec2 cell = vec2(-pl.y/(1.7*cols), -pl.y/rows), hw = max(cell*vec2(.10+.32*big+.05*b,.085+.10*big), vec2(1.8,.8)*px);
+    vec2 d = (fract(q)-vec2(.42+.16*b,.3+.4*a))*cell/hw;
+    d.y += (b-.5)*1.6*d.x*d.x;                             // 有的往上弯，有的往下弯
+    float lens = max(1.-d.x*d.x,0.), blink = .5+.5*sin(uTime*(1.1+2.6*b)+a*40.);
+    float on = smoothstep(1.-want*.70, 1.10-want*.70, fract(a*7.7+b*3.1)*.72+blink*.28);
+    float far = smoothstep(1.,3.5,cell.y/px);
+    sum += mix(want*.24, smoothstep(1.,.15,abs(d.y)/max(lens,1e-3))*smoothstep(0.,.3,lens)*on*(.40+1.5*big), far);
   }
   return sum;
 }
@@ -188,7 +209,7 @@ void main(){
     if (up > 0.){
       vec3 V = normalize(vec3(pl,1.)), R = reflect(V,normalize(vec3(n.x*5.,1.,n.y*5.))), H = uS-V;
       float g = pow(max(dot(R,uS),0.),260.);
-      float gl = glints(p, pl, px, H.xz/max(H.y,.02)+n*1.5);
+      float gl = sunpath(p, pl, px, H.xz/max(H.y,.02)+n*1.5);
       col += uSunCol*up*(g*.8+gl*2.6)*(1.-mi.a);
     }
     // 地平线上的一线薄雾
